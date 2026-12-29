@@ -1,0 +1,34 @@
+name: Runner-Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo "ubuntu läuft auf $(uname -a)"
+  macos13:
+    runs-on: macos-13
+    timeout-minutes: 3
+    steps:
+      - run: sw_vers
+  macos14:
+    runs-on: macos-14
+    timeout-minutes: 3
+    steps:
+      - run: sw_vers
+  macos15:
+    runs-on: macos-15
+    timeout-minutes: 3
+    steps:
+      - run: sw_vers
+  macoslatest:
+    runs-on: macos-latest
+    timeout-minutes: 3
+    steps:
+      - run: sw_vers
