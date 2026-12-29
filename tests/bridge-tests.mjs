@@ -6,7 +6,7 @@
  *  - Geräteauswahl (Scan-Events, Picker-Buttons, Abbrechen, Scan-Fehler)
  *  - GATT-Objekte (connect, Services/Characteristics, Lesen, Schreiben, Notifications, Trennen)
  *  - Ereignis-Weiterleitung (characteristicvaluechanged, gattserverdisconnected, Fehler)
- *  - Synchronität: ios/VenoraTuning/bridge.js = ios/web/bridge.js = GeneratedBridgeScript.swift
+ *  - Synchronität: ios/VenoraTuning/bridge.js = ios/web/bridge.js = GeneratedBridgeScript.m
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -430,13 +430,16 @@ await test('Leere/fehlende Antwort → Fehler statt Absturz', async () => {
   await assert.rejects(p, /Keine Antwort/);
 });
 
-await test('Synchronität: GeneratedBridgeScript.swift entspricht ios/VenoraTuning/bridge.js', () => {
-  const gen = fs.readFileSync(path.join(ROOT, 'ios', 'VenoraTuning', 'GeneratedBridgeScript.swift'), 'utf8');
-  const start = gen.indexOf('static let source = #"""\n');
-  const end = gen.indexOf('\n"""#', start);
-  assert.ok(start > 0 && end > start, 'Raw-String-Marker gefunden');
-  const embedded = gen.slice(start + 'static let source = #"""\n'.length, end + 1);
-  assert.equal(embedded, bridgeSrc.replace(/^\n+/, ''), 'GeneratedBridgeScript.swift ist nicht aktuell (python ios/gen_bridge.py ausführen)');
+await test('Synchronität: GeneratedBridgeScript.{h,m} entspricht ios/VenoraTuning/bridge.js', () => {
+  const dir = path.join(ROOT, 'ios', 'VenoraTuning');
+  const header = fs.readFileSync(path.join(dir, 'GeneratedBridgeScript.h'), 'utf8');
+  assert.ok(header.includes('extern NSString * const VTBridgeScriptSource;'), 'Header deklariert VTBridgeScriptSource');
+  const gen = fs.readFileSync(path.join(dir, 'GeneratedBridgeScript.m'), 'utf8');
+  const literals = [...gen.matchAll(/^\s*@"((?:[^"\\]|\\.)*)"[,;]?$/gm)].map((m) => JSON.parse(`"${m[1]}"`));
+  assert.ok(literals.length > 20, 'ObjC-Stringliterale gefunden');
+  const embedded = literals.join('');
+  assert.equal(embedded, bridgeSrc.replace(/^\n+/, ''), 'GeneratedBridgeScript.m ist nicht aktuell (python ios/gen_bridge.py ausführen)');
+  assert.ok(gen.includes('NSString * const VTBridgeScriptSource ='), 'Definition vorhanden');
 });
 
 console.log(`\nBridge-Tests: ${passed}/${passed + failed} bestanden${failed ? `, ${failed} FEHLGESCHLAGEN` : ''}`);
