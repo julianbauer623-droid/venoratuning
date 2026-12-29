@@ -91,7 +91,7 @@
     if (!url.isFileURL) return NO;
     NSURL *index = [self bundledIndex];
     if (!index) return NO;
-    NSString *dir = [index.URLByStandardizingPath.path stringByStandardizingPath];
+    NSString *dir = [[index URLByDeletingLastPathComponent].URLByStandardizingPath.path stringByStandardizingPath];
     NSString *path = [url.URLByStandardizingPath.path stringByStandardizingPath];
     if (!dir || !path) return NO;
     return [path isEqualToString:dir] || [path hasPrefix:[dir stringByAppendingString:@"/"]];

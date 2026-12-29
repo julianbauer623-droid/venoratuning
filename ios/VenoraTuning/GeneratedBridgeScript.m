@@ -10,7 +10,7 @@ NSString * const VTBridgeScriptSource =
     @" *   readValue, writeValue(WithoutResponse/WithResponse), start/stopNotifications,\n"
     @" *   characteristicvaluechanged- und gattserverdisconnected-Events.\n"
     @" *\n"
-    @" * Die eigentliche Bluetooth-Arbeit macht Swift (BluetoothBridge.swift); hier werden nur\n"
+    @" * Die eigentliche Bluetooth-Arbeit macht Objective-C (BluetoothBridge.m); hier werden nur\n"
     @" * Aufrufe an den Message-Handler \"venoraBLE\" übersetzt und Ereignisse verarbeitet.\n"
     @" */\n"
     @"(function () {\n"

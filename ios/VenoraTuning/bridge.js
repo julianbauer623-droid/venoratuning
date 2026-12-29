@@ -6,7 +6,7 @@
  *   readValue, writeValue(WithoutResponse/WithResponse), start/stopNotifications,
  *   characteristicvaluechanged- und gattserverdisconnected-Events.
  *
- * Die eigentliche Bluetooth-Arbeit macht Swift (BluetoothBridge.swift); hier werden nur
+ * Die eigentliche Bluetooth-Arbeit macht Objective-C (BluetoothBridge.m); hier werden nur
  * Aufrufe an den Message-Handler "venoraBLE" übersetzt und Ereignisse verarbeitet.
  */
 (function () {

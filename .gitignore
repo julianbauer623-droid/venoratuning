@@ -23,7 +23,6 @@ ios/build/
 ios/DerivedData/
 ios/.build/
 *.ipa
-.swiftpm/
 
 # Betriebssystem / Editor
 .DS_Store
