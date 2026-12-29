@@ -514,9 +514,9 @@ static NSArray<CBUUID *> *VTParseUUIDs(id input) {
     if (!self.connectRequest || self.connectRequest.peripheral != peripheral) return;
     if (error) return;
     for (CBCharacteristic *characteristic in service.characteristics ?: @[]) {
-        NSString *serviceUUID = characteristic.service.uuid.UUIDString ?: service.uuid.UUIDString;
+        NSString *serviceUUID = characteristic.service.UUID.UUIDString ?: service.UUID.UUIDString;
         NSString *key = [VTBluetoothBridge charKeyWithService:serviceUUID
-                                               characteristic:characteristic.uuid.UUIDString];
+                                               characteristic:characteristic.UUID.UUIDString];
         self.characteristics[key] = characteristic;
     }
     // CoreBluetooth ruft uns für jeden Dienst einzeln auf; `characteristics` ist erst nach dem
@@ -541,12 +541,12 @@ static NSArray<CBUUID *> *VTParseUUIDs(id input) {
             if (p & CBCharacteristicPropertyNotify) props[@"notify"] = @YES;
             if (p & CBCharacteristicPropertyIndicate) props[@"indicate"] = @YES;
             [charList addObject:@{
-                @"uuid": [VTBluetoothBridge normalizeUUID:characteristic.uuid.UUIDString],
+                @"uuid": [VTBluetoothBridge normalizeUUID:characteristic.UUID.UUIDString],
                 @"properties": props,
             }];
         }
         [serviceList addObject:@{
-            @"uuid": [VTBluetoothBridge normalizeUUID:service.uuid.UUIDString],
+            @"uuid": [VTBluetoothBridge normalizeUUID:service.UUID.UUIDString],
             @"characteristics": charList,
         }];
     }
@@ -575,9 +575,9 @@ static NSArray<CBUUID *> *VTParseUUIDs(id input) {
 }
 
 - (NSString *)charKeyForCharacteristic:(CBCharacteristic *)characteristic {
-    NSString *serviceUUID = characteristic.service ? characteristic.service.uuid.UUIDString : @"";
+    NSString *serviceUUID = characteristic.service ? characteristic.service.UUID.UUIDString : @"";
     return [VTBluetoothBridge charKeyWithService:serviceUUID
-                                  characteristic:characteristic.uuid.UUIDString];
+                                  characteristic:characteristic.UUID.UUIDString];
 }
 
 - (BOOL)resolveParams:(NSDictionary *)params
@@ -802,9 +802,9 @@ static NSArray<CBUUID *> *VTParseUUIDs(id input) {
 // MARK: - CBPeripheralDelegate (Werte & Benachrichtigungen)
 
 - (void)emitUUIDsForCharacteristic:(CBCharacteristic *)characteristic payload:(NSMutableDictionary *)payload {
-    NSString *serviceUUID = characteristic.service ? characteristic.service.uuid.UUIDString : @"";
+    NSString *serviceUUID = characteristic.service ? characteristic.service.UUID.UUIDString : @"";
     payload[@"service"] = [VTBluetoothBridge normalizeUUID:serviceUUID];
-    payload[@"characteristic"] = [VTBluetoothBridge normalizeUUID:characteristic.uuid.UUIDString];
+    payload[@"characteristic"] = [VTBluetoothBridge normalizeUUID:characteristic.UUID.UUIDString];
 }
 
 - (void)peripheral:(CBPeripheral *)peripheral
@@ -878,7 +878,7 @@ static NSArray<CBUUID *> *VTParseUUIDs(id input) {
         [self finishReply:pending.completion
                    result:[VTBluetoothBridge errorResult:
                        [NSString stringWithFormat:@"Benachrichtigungen konnten nicht aktiviert werden (%@): %@",
-                        characteristic.uuid.UUIDString, error.localizedDescription]
+                        characteristic.UUID.UUIDString, error.localizedDescription]
                                                        name:@"NotSupportedError"]];
     } else if (characteristic.isNotifying) {
         [self finishReply:pending.completion result:@{@"ok": @YES, @"result": @{@"notifying": @YES}}];
@@ -886,7 +886,7 @@ static NSArray<CBUUID *> *VTParseUUIDs(id input) {
         [self finishReply:pending.completion
                    result:[VTBluetoothBridge errorResult:
                        [NSString stringWithFormat:@"Benachrichtigungen wurden nicht aktiviert (%@).",
-                        characteristic.uuid.UUIDString]
+                        characteristic.UUID.UUIDString]
                                                        name:@"NotSupportedError"]];
     }
 }
