@@ -430,11 +430,7 @@ await test('Leere/fehlende Antwort → Fehler statt Absturz', async () => {
   await assert.rejects(p, /Keine Antwort/);
 });
 
-await test('Synchronität: ios/web/bridge.js identisch + GeneratedBridgeScript.swift aktuell', () => {
-  const webBridge = path.join(ROOT, 'ios', 'web', 'bridge.js');
-  if (fs.existsSync(webBridge)) {
-    assert.equal(fs.readFileSync(webBridge, 'utf8'), bridgeSrc, 'ios/web/bridge.js weicht von ios/VenoraTuning/bridge.js ab');
-  }
+await test('Synchronität: GeneratedBridgeScript.swift entspricht ios/VenoraTuning/bridge.js', () => {
   const gen = fs.readFileSync(path.join(ROOT, 'ios', 'VenoraTuning', 'GeneratedBridgeScript.swift'), 'utf8');
   const start = gen.indexOf('static let source = #"""\n');
   const end = gen.indexOf('\n"""#', start);

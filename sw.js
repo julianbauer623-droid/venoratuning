@@ -1,5 +1,5 @@
 /* VenoraTuning Service Worker – nur statische Dateien, keine Bluetooth-Interception. */
-const CACHE = 'venora-tuning-v1.1.0';
+const CACHE = 'venora-tuning-v1.2.0';
 const CORE = [
   './',
   './index.html',

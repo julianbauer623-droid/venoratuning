@@ -98,9 +98,10 @@ Die IPA ist **unsigniert** (arm64, Bundle-ID `org.venoratuning.app`, Anzeigename
 
 ### Selbst bauen
 
-- **Automatisch:** Jeder Push auf `main` mit Änderungen an `ios/**`, `index.html`, `css/**`, `js/**` oder `assets/**` startet `.github/workflows/build-ipa.yml` (GitHub → Actions → „VenoraTuning iOS IPA“ → auch manuell per *Run workflow*). Der Workflow kopiert die Web-App nach `ios/web/`, bettet `ios/VenoraTuning/bridge.js` per `python3 ios/gen_bridge.py` als Swift-Raw-String ein, erzeugt mit XcodeGen `VenoraTuning.xcodeproj`, baut unsigniert mit `xcodebuild` (iphoneos, arm64), packt `Payload/VenoraTuning.app` zur IPA und veröffentlicht sie im Release `ios-latest`.
-- **Lokal auf einem Mac:** `python3 ios/gen_bridge.py && cd ios && xcodegen generate --spec project.yml && xcodebuild -project VenoraTuning.xcodeproj -scheme VenoraTuning -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build`
-- **Aufbau:** `ios/VenoraTuning/VenoraTuningApp.swift` (SwiftUI-Einstieg), `WebView.swift` (WKWebView, lädt `web/index.html` aus dem Bundle), `BluetoothBridge.swift` (CoreBluetooth: Suche, GATT, Read/Write/Notify, Trennung), `bridge.js` (stellt der Web-App `window.__VENORA_BLUETOOTH__` bereit und öffnet eine eigene Geräteauswahl; wird per `WKScriptMessageHandlerWithReply` „venoraBLE“ mit Swift verbunden), `Assets.xcassets/AppIcon.appiconset` (App-Icon). `ios/web/` und `GeneratedBridgeScript.swift` werden erzeugt und sind deshalb nicht im Git.
+- **Automatisch:** Jeder Push auf `main` mit Änderungen an `ios/**`, `index.html`, `css/**`, `js/**` oder `assets/**` startet `.github/workflows/build-ipa.yml` (GitHub → Actions → „VenoraTuning iOS IPA“ → auch manuell per *Run workflow*). Der Workflow baut mit `python3 ios/bundle_web.py` das iOS-Bundle (siehe unten), bettet `ios/VenoraTuning/bridge.js` per `python3 ios/gen_bridge.py` als Swift-Raw-String ein, erzeugt mit XcodeGen `VenoraTuning.xcodeproj`, baut unsigniert mit `xcodebuild` (iphoneos, arm64), packt `Payload/VenoraTuning.app` zur IPA und veröffentlicht sie im Release `ios-latest`.
+- **Wichtig – ES-Module unter `file://`:** WKWebView führt bei `loadFileURL(...)` keine `<script type="module">`-Dateien aus (die Seite bliebe leer). `ios/bundle_web.py` zieht deshalb `crypto.js`, `protocol.js`, `ninebot.js`, `tuning.js` und `app.js` zu einer klassischen Datei `ios/web/js/app.bundle.js` zusammen (eine IIFE, `'use strict'`; kollidierende Top-Level-Namen wie `sleep`/`hex2` werden in späteren Dateien automatisch umbenannt) und verweist in `ios/web/index.html` auf dieses Bundle. `tests/ios-bundle-test.mjs` lädt `ios/web/index.html` in Headless-Chrome per `file://` und prüft Verbindung + Sport 32 über das Bundle.
+- **Lokal auf einem Mac:** `python3 ios/bundle_web.py && python3 ios/gen_bridge.py && cd ios && xcodegen generate --spec project.yml && xcodebuild -project VenoraTuning.xcodeproj -scheme VenoraTuning -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build`
+- **Aufbau:** `ios/VenoraTuning/VenoraTuningApp.swift` (SwiftUI-Einstieg), `WebView.swift` (WKWebView, lädt `web/index.html` aus dem Bundle), `BluetoothBridge.swift` (CoreBluetooth: Suche, GATT, Read/Write/Notify, Trennung), `bridge.js` (stellt der Web-App `window.__VENORA_BLUETOOTH__` bereit und öffnet eine eigene Geräteauswahl; wird per `WKScriptMessageHandlerWithReply` „venoraBLE“ mit Swift verbunden), `ios/bundle_web.py` (baut `ios/web/`), `Assets.xcassets/AppIcon.appiconset` (App-Icon). `ios/web/` und `GeneratedBridgeScript.swift` werden erzeugt und sind deshalb nicht im Git.
 
 **Grenzen:** Die IPA ist unsigniert und nur für dein eigenes Gerät gedacht (kein App Store, kein TestFlight). Kostenlose Apple-IDs laufen nach 7 Tagen ab, wenn AltServer nicht erneuert. Die App nutzt dieselbe Protokoll- und Krypto-Schicht wie die Web-Version – es gelten dieselben technischen und rechtlichen Hinweise (nur Privatgelände; ABE/Versicherungsschutz). Der Unterschied zur Web-Version ist die Bluetooth-Anbindung: CoreBluetooth liefert GATT-Dienste, Namen und Benachrichtigungen zuverlässiger als Bluefy, und die App braucht weder HTTPS noch Server.
 
@@ -260,13 +261,18 @@ Voraussetzungen: Python 3.9+ (Server, Tests), Node 20+ (Unit- und E2E-Tests; nut
 python server.py                     # http://127.0.0.1:3000 (HTTP nur lokal; Bluefy braucht HTTPS!)
 node tests/node-tests.mjs            # Krypto-Vektoren (NIST/RFC + Node-crypto-Orakel), Protokoll-Helfer,
                                      # kompletter Ablauf gegen den Mock-Roller (klassisch, Encryption2 Gen2/Gen3)
+node tests/bridge-tests.mjs          # native iOS-Brücke (ios/VenoraTuning/bridge.js): Geräteauswahl, GATT,
+                                     # Read/Write/Notify, Trennungs-Events, Fehlerweitergabe
+node tests/ios-bundle-test.mjs       # iOS-Bundle (ios/bundle_web.py) unter echtem file:// in Headless-Chrome:
+                                     # klassisches app.bundle.js, App-Modus, Verbindung + Sport 32 mit Readback
 python tests/cross-check-crypto.py   # optional: Abgleich gegen Referenz-Implementierungen (Temp-Repos nötig)
 node tests/e2e.mjs                   # Headless-Chrome-E2E: echte UI wie in Bluefy (iPhone-Viewport),
-                                     # Mock-Roller injiziert, 18 Screenshots in tests/screenshots/
+                                     # Mock-Roller injiziert, 20 Screenshots in tests/screenshots/
 ```
 
 Der E2E-Test startet `server.py` auf Port `4173` und Chrome headless mit CDP (Port `9333`); Pfade zu Chrome/Python lassen sich per `CHROME_PATH` / `PYTHON` überschreiben.
-Getestet werden: Umgebungsbanner (Bluefy / anderer Browser / kein Web Bluetooth), Pairing-Overlay mit Power-Knopf, Dashboard-Telemetrie, Sport-Modus-Gate, Sport 32 km/h inkl. Readback, Unlock mit Neustart + Auto-Reconnect, SN-Regionstest (Stock lehnt ehrlich ab; Simulant akzeptiert + Original wiederherstellen), Raw-Diagnose und Encryption2 Gen3/Gen2.
+Getestet werden: Umgebungsbanner (Bluefy / anderer Browser / kein Web Bluetooth), Pairing-Overlay mit Power-Knopf, Dashboard-Telemetrie, Sport-Modus-Gate, Sport 32 km/h inkl. Readback, Unlock mit Neustart + Auto-Reconnect, SN-Regionstest (Stock lehnt ehrlich ab; Simulant akzeptiert + Original wiederherstellen), Raw-Diagnose, Encryption2 Gen3/Gen2, der E3-Fall (Werbename „KickScooter“, GATT-Name nicht lesbar, manuelle Seriennummer, Gen3 über NUS) und der **native App-Modus** (`?app=1`: kein Bluefy-Hinweis, kein HTTPS-Zwang, Verbindung + Sport 32 über die Brücke).
+`ios/gen_bridge.py` erzeugt aus `ios/VenoraTuning/bridge.js` die eingebettete `GeneratedBridgeScript.swift`; `tests/bridge-tests.mjs` prüft, dass beide synchron sind.
 
 Hinweis: Auf dem Desktop-Browser (Chrome/Edge) funktioniert Web Bluetooth auch über `http://localhost` – damit lässt sich die UI ohne HTTPS testen. Auf dem iPhone ist Bluefy mit HTTPS Pflicht.
 Der Server liefert im Betrieb **keine** Testdateien aus (`/tests/…` → 404).
@@ -289,7 +295,10 @@ deploy/setup-ubuntu.sh, deploy/update.sh, deploy/nginx/venoratuning.conf
 deploy/setup-windows.ps1  Einrichtung auf Windows/XAMPP-Apache (RDP, mod_md/Let's Encrypt)
 deploy/deploy.ps1         Linux-Helfer: packen, per SSH hochladen, einrichten/aktualisieren
 tests/node-tests.mjs        Krypto- & Integrationstests (Node, ohne Abhängigkeiten)
+tests/bridge-tests.mjs      Tests der nativen iOS-Brücke (bridge.js in Sandbox + Fake-Native)
 tests/e2e.mjs               Browser-E2E (Headless Chrome + CDP, echte UI + Mock-Roller)
+ios/                        native iOS-App (WKWebView + CoreBluetooth), XcodeGen-Spec, App-Icon, CI-Workflow
+.github/workflows/build-ipa.yml  baut die unsignierte IPA auf macOS und veröffentlicht Release ios-latest
 tests/mock-ble-runtime.js   Web-Bluetooth-Mock (nur Tests, wird nie ausgeliefert)
 tests/cross-check-crypto.py Referenz-Abgleich (Python + PyCryptodome)
 tools/make_assets.py        erzeugt Icons & QR-Code neu
