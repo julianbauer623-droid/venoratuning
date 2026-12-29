@@ -1,0 +1,52 @@
+name: VenoraTuning
+options:
+  bundleIdPrefix: org.venoratuning
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+  developmentLanguage: de
+
+settings:
+  base:
+    MARKETING_VERSION: "1.2.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_BITCODE: NO
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: ""
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGNING_ALLOWED: NO
+
+targets:
+  VenoraTuning:
+    type: application
+    platform: iOS
+    sources:
+      - path: VenoraTuning
+        excludes:
+          - Info.plist
+          - bridge.js
+      - path: web
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.venoratuning.app
+        PRODUCT_NAME: VenoraTuning
+        INFOPLIST_FILE: VenoraTuning/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_OPTIMIZATION_LEVEL: "-O"
+        SWIFT_COMPILATION_MODE: wholemodule
+
+schemes:
+  VenoraTuning:
+    build:
+      targets:
+        VenoraTuning: all
+    run:
+      config: Release
+    archive:
+      config: Release

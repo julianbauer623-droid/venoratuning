@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#07090d" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="VenoraTuning" />
+  <meta name="description" content="VenoraTuning – Web-Bluetooth-Tuning für Segway-Ninebot E3 & E3 Pro: entsperren, Sport-Modus 32 km/h einstellen, Seriennummern-Region testen. Läuft direkt in Bluefy auf dem iPhone." />
+  <title>VenoraTuning · E3 / E3 Pro BLE-Tuning</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <div id="app" class="app">
+    <!-- ============================ HEADER ============================ -->
+    <header class="hero">
+      <div class="brand-row">
+        <div class="logo" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="44" height="44" role="img" aria-label="VenoraTuning Logo">
+            <defs>
+              <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#c9ff3f" />
+                <stop offset="1" stop-color="#2fe6ff" />
+              </linearGradient>
+            </defs>
+            <path d="M32 4 56 18v28L32 60 8 46V18Z" fill="none" stroke="url(#lg)" stroke-width="3.2" stroke-linejoin="round" />
+            <path d="M36 12 20 35h11l-3 17 16-24H33z" fill="url(#lg)" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Venora<span>Tuning</span></h1>
+          <p>Segway-Ninebot E3 · E3 Pro · BLE Studio</p>
+        </div>
+      </div>
+
+      <div id="envBanner" class="banner banner-info" role="status" hidden>
+        <div class="banner-icon" aria-hidden="true">i</div>
+        <div class="banner-body">
+          <strong id="envBannerTitle">Hinweis</strong>
+          <span id="envBannerText"></span>
+        </div>
+        <a id="bluefyOpenTop" class="banner-btn" href="bluefy://open?url=https%3A%2F%2Fvenoratuning.duckdns.org%2F" hidden>In Bluefy öffnen</a>
+      </div>
+
+      <div class="legal-strip" role="note">
+        <strong>Nur Privatgelände:</strong> Tuning kann die Betriebserlaubnis (ABE) und den Versicherungsschutz auf öffentlichen Straßen in Deutschland zum Erlöschen bringen. Nutzung auf eigenes Risiko.
+      </div>
+    </header>
+
+    <main class="stack">
+      <!-- ============================ 01 VERBINDEN ============================ -->
+      <section class="card" id="connectCard" aria-labelledby="hConnect">
+        <div class="card-head">
+          <div class="card-title"><span class="step-no">01</span><h2 id="hConnect">Verbinden</h2></div>
+          <span id="connBadge" class="badge badge-off"><i class="dot"></i>Getrennt</span>
+        </div>
+
+        <div class="model-row" role="group" aria-label="Roller-Modell auswählen">
+          <button type="button" class="model-btn is-active" id="modelE3" data-model="E3" aria-pressed="true">
+            <span class="model-name">E3</span>
+            <span class="model-sub">Standard</span>
+          </button>
+          <button type="button" class="model-btn" id="modelE3Pro" data-model="E3-PRO" aria-pressed="false">
+            <span class="model-name">E3 Pro</span>
+            <span class="model-sub">Pro</span>
+          </button>
+        </div>
+
+        <button type="button" id="btnConnect" class="btn btn-primary btn-xl">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7.5 4.5 17.5 12 7.5 19.5Zm10-1.5v4m-2-2h4M16 17v4m-2-2h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span id="btnConnectLabel">Mit Roller verbinden</span>
+        </button>
+
+        <p class="fine" id="connectHint">
+          Bluetooth einschalten, Roller einschalten und die offizielle Segway-App vollständig schließen (BLE kann nur eine Verbindung gleichzeitig halten).
+        </p>
+        <div id="connectError" class="result is-fail" role="alert" hidden></div>
+
+        <details class="acc" id="connectOpts" open>
+          <summary>Seriennummer &amp; Pairing-Passwort <span class="pill pill-dim">nur bei Bedarf</span></summary>
+          <div class="acc-body">
+            <label class="field">
+              <span>Seriennummer des Rollers (14 Zeichen, optional)</span>
+              <input id="manualSerialInput" type="text" inputmode="text" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="z. B. 1TEG2612A00123" />
+            </label>
+            <p class="fine">
+              Wird nur gebraucht, wenn der GATT-Name (<code>0x2A00</code>) beim Verbinden nicht lesbar ist. Die Seriennummer findest du in der Segway-App unter Geräteinformationen oder auf dem Typenschild. Bei neueren Modellen (E3 / E3 Pro) ist sie der Schlüssel für die verschlüsselte Verbindung.
+            </p>
+            <label class="field">
+              <span>Pairing-Passwort der Segway-App (16 Byte · Hex/Base64, optional)</span>
+              <input id="pairPwdInput" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="nur wenn der Roller noch mit der App gekoppelt ist" />
+            </label>
+            <p class="fine">
+              Nur nötig, wenn der Roller ein gespeichertes Pairing-Passwort meldet (noch mit der Segway-App gekoppelt). In einem iPhone-Backup steht es in der Datei <code>&lt;SERIAL&gt;_decrypt</code> (identisch mit dem App-Key). Alternativ den Roller in der App entkoppeln und beim Verbinden den Power-Knopf drücken.
+            </p>
+            <div class="btn-row">
+              <button type="button" id="btnSaveConnOpts" class="btn btn-ghost btn-sm">Optionen übernehmen</button>
+              <button type="button" id="btnClearPairPwd" class="btn btn-ghost btn-sm">Pairing-Passwort löschen</button>
+            </div>
+            <div id="connOptsStatus" class="fine">–</div>
+          </div>
+        </details>
+
+        <!-- Bluefy / QR Hinweis -->
+        <div id="bluefyHint" class="bluefy-hint" hidden>
+          <div class="qr-box">
+            <img id="qrImg" src="assets/qr-bluefy.png" width="132" height="132" alt="QR-Code: https://venoratuning.duckdns.org in Bluefy öffnen" loading="lazy" />
+          </div>
+          <div class="bluefy-text">
+            <strong>Auf dem iPhone in Bluefy öffnen</strong>
+            <p>QR-Code mit der iPhone-Kamera scannen oder Button antippen. Wichtig: nur über <code>https://venoratuning.duckdns.org</code> – Web Bluetooth funktioniert ausschließlich in einem sicheren HTTPS-Kontext.</p>
+            <a id="bluefyOpen" class="btn btn-ghost btn-sm" href="bluefy://open?url=https%3A%2F%2Fvenoratuning.duckdns.org%2F">In Bluefy öffnen</a>
+          </div>
+        </div>
+
+        <!-- Verbindungsinfos -->
+        <div id="connInfo" class="conn-info" hidden>
+          <dl class="kv">
+            <div><dt>Protokoll</dt><dd id="ciProto">–</dd></div>
+            <div><dt>Gerätename</dt><dd id="ciName">–</dd></div>
+            <div><dt>Seriennummer</dt><dd id="ciSerial" class="mono">–</dd></div>
+            <div><dt>GATT-Endpunkt</dt><dd id="ciEndpoint" class="mono">–</dd></div>
+            <div><dt>Schlüssel</dt><dd id="ciKey" class="mono">–</dd></div>
+            <div><dt>Modus</dt><dd id="ciMode">–</dd></div>
+          </dl>
+          <button type="button" id="btnDisconnect" class="btn btn-ghost btn-sm">Verbindung trennen</button>
+        </div>
+      </section>
+
+      <!-- ============================ 02 STATUS ============================ -->
+      <section class="card" id="dashCard" aria-labelledby="hDash" hidden>
+        <div class="card-head">
+          <div class="card-title"><span class="step-no">02</span><h2 id="hDash">Live-Status</h2></div>
+          <button type="button" id="btnRefresh" class="icon-btn" title="Status aktualisieren" aria-label="Status aktualisieren">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+
+        <div class="tiles">
+          <div class="tile tile-accent">
+            <span class="tile-label">Akku</span>
+            <span class="tile-value" id="tBattery">–</span>
+            <span class="tile-sub" id="tBatterySub">BMS / MCU</span>
+          </div>
+          <div class="tile" id="tileMode">
+            <span class="tile-label">Fahrmodus</span>
+            <span class="tile-value" id="tMode">–</span>
+            <span class="tile-sub" id="tModeSub">0x75</span>
+          </div>
+          <div class="tile">
+            <span class="tile-label">S-Limit · 0x64</span>
+            <span class="tile-value" id="tSLimit">–</span>
+            <span class="tile-sub" id="tSLimitSub">Rohwert</span>
+          </div>
+          <div class="tile">
+            <span class="tile-label">GearSR · 0x6F</span>
+            <span class="tile-value" id="tGear">–</span>
+            <span class="tile-sub" id="tGearSub">Max 0x6D</span>
+          </div>
+          <div class="tile">
+            <span class="tile-label">Tempo</span>
+            <span class="tile-value" id="tSpeed">–</span>
+            <span class="tile-sub" id="tSpeedSub">km/h</span>
+          </div>
+          <div class="tile">
+            <span class="tile-label">Reichweite</span>
+            <span class="tile-value" id="tRange">–</span>
+            <span class="tile-sub" id="tRangeSub">km</span>
+          </div>
+          <div class="tile">
+            <span class="tile-label">Kilometerstand</span>
+            <span class="tile-value" id="tMileage">–</span>
+            <span class="tile-sub" id="tMileageSub">km</span>
+          </div>
+          <div class="tile">
+            <span class="tile-label">Temperatur</span>
+            <span class="tile-value" id="tTemp">–</span>
+            <span class="tile-sub" id="tTempSub">°C</span>
+          </div>
+          <div class="tile" id="tileErr">
+            <span class="tile-label">Fehler / Warnung</span>
+            <span class="tile-value" id="tErr">–</span>
+            <span class="tile-sub" id="tErrSub">0x1B / 0x1C</span>
+          </div>
+        </div>
+
+        <div class="dash-meta" id="dashMeta">–</div>
+      </section>
+
+      <!-- ============================ 03 AKTIONEN ============================ -->
+      <section class="card" id="actionsCard" aria-labelledby="hActions" hidden>
+        <div class="card-head">
+          <div class="card-title"><span class="step-no">03</span><h2 id="hActions">Aktionen</h2></div>
+        </div>
+
+        <div class="action-grid">
+          <button type="button" id="btnUnlock" class="btn btn-amber">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 9.6-2M6 11h12v9H6Zm6 3.5v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Roller entsperren
+          </button>
+          <button type="button" id="btnSport32" class="btn btn-primary">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Sport · 32 km/h einstellen
+          </button>
+        </div>
+
+        <!-- Sport-Modus Hilfe, falls 0x75 nicht 2 ist -->
+        <div id="sportModeHelp" class="callout callout-warn" hidden>
+          <strong>Sport-Modus am Roller wählen</strong>
+          <p>Der E3 erlaubt das Umschalten des Fahrmodus nicht per App (Register 0x75 ist nur lesbar). Drücke am eingeschalteten Roller den <b>Power-Knopf zweimal kurz hintereinander</b>, bis im Display <b>S</b> leuchtet. Danach hier erneut prüfen.</p>
+          <div class="callout-actions">
+            <button type="button" id="btnSportRecheck" class="btn btn-primary btn-sm">Erneut prüfen &amp; einstellen</button>
+            <button type="button" id="btnSportForce" class="btn btn-ghost btn-sm">Ohne Sport-Modus schreiben</button>
+          </div>
+        </div>
+
+        <div id="actionResult" class="result" hidden></div>
+        <ol id="actionSteps" class="steps" hidden></ol>
+      </section>
+
+      <!-- ============================ 04 SERIENNUMMER ============================ -->
+      <section class="card" id="snCard" aria-labelledby="hSn" hidden>
+        <div class="card-head">
+          <div class="card-title"><span class="step-no">04</span><h2 id="hSn">Region / Seriennummer</h2></div>
+        </div>
+
+        <p class="fine">
+          Die Region (EU 25 km/h, DE 20 km/h, US 32 km/h) ist in der Firmware/VCU über die ersten vier Zeichen der 14-stelligen Seriennummer verankert. Ein Regionstest ändert nur die Zeichen 1–4; die individuellen Zeichen 5–14 bleiben erhalten. Stock-Firmware lehnt das Schreiben häufig ab – das Tool zeigt dir das Ergebnis ehrlich per Readback.
+        </p>
+
+        <div class="sn-current">
+          <span class="tile-label">Aktuelle SN (Readback 0x10)</span>
+          <div class="sn-line">
+            <code id="snCurrent" class="mono sn-code">–</code>
+            <span id="snRegion" class="pill">–</span>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <label class="field">
+            <span>Ziel-Präfix (4 Zeichen)</span>
+            <select id="snTargetPreset"></select>
+          </label>
+          <label class="field" id="snCustomWrap" hidden>
+            <span>Eigenes Präfix (4 Zeichen, A–Z / 0–9)</span>
+            <input id="snCustomPrefix" type="text" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="z. B. 1TEU" />
+          </label>
+        </div>
+
+        <div class="sn-preview">
+          <span class="tile-label">Neue SN (Vorschau)</span>
+          <code id="snPreview" class="mono sn-code">–</code>
+          <span id="snPrefixHint" class="fine"></span>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" id="btnSnWrite" class="btn btn-danger">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 2.5 20h19ZM12 9v5m0 3v.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            SN-Region schreiben (Test)
+          </button>
+          <button type="button" id="btnSnRestore" class="btn btn-ghost" hidden>Original-SN wiederherstellen</button>
+        </div>
+
+        <div id="snBackupInfo" class="fine" hidden></div>
+        <div id="snResult" class="result" hidden></div>
+        <ol id="snSteps" class="steps" hidden></ol>
+      </section>
+
+      <!-- ============================ 05 DIAGNOSE ============================ -->
+      <section class="card" id="diagCard" aria-labelledby="hDiag">
+        <div class="card-head">
+          <div class="card-title"><span class="step-no">05</span><h2 id="hDiag">Diagnose &amp; App-Key</h2></div>
+        </div>
+
+        <details class="acc" id="appKeyDetails">
+          <summary>App-Key-Modus (<code>&lt;SERIAL&gt;_decrypt</code>) <span class="pill pill-dim">optional</span></summary>
+          <div class="acc-body">
+            <p class="fine">
+              Die offizielle Segway-App authentifiziert sich mit einem 16-Byte-Schlüssel, der aus einem iPhone-Backup extrahiert werden kann (Datei <code>&lt;SERIAL&gt;_decrypt</code>, 16 Byte hex oder Base64). Mit diesem Schlüssel kannst du dich – wie die App – mit Quelladresse <code>0x3E</code> verbinden, ohne den Power-Knopf zu drücken. Ohne App-Key funktioniert das Tool im normalen Pairing-Modus (einmalig Power-Knopf drücken).
+            </p>
+            <label class="field">
+              <span>App-Key (16 Byte · Hex oder Base64)</span>
+              <input id="appKeyInput" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="z. B. 00112233445566778899AABBCCDDEEFF" />
+            </label>
+            <div class="check-row">
+              <label class="check"><input type="checkbox" id="chkRememberKey" checked /> <span>Auf diesem iPhone speichern (localStorage)</span></label>
+              <label class="check"><input type="checkbox" id="chkBoundMode" /> <span>Als App-Key-Modus verbinden (Quelle 0x3E, kein PING)</span></label>
+            </div>
+            <div class="btn-row">
+              <button type="button" id="btnSaveKey" class="btn btn-ghost btn-sm">Schlüssel übernehmen</button>
+              <button type="button" id="btnClearKey" class="btn btn-ghost btn-sm">Löschen</button>
+            </div>
+            <div id="keyStatus" class="fine">–</div>
+          </div>
+        </details>
+
+        <details class="acc" id="rawDetails">
+          <summary>Register-Diagnose (Raw Read / Write)</summary>
+          <div class="acc-body">
+            <div class="form-grid form-grid-3">
+              <label class="field">
+                <span>Board (Hex)</span>
+                <input id="rawBoard" type="text" value="20" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+              </label>
+              <label class="field">
+                <span>Index (Hex)</span>
+                <input id="rawIndex" type="text" value="64" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+              </label>
+              <label class="field">
+                <span>Länge (Bytes, lesen)</span>
+                <input id="rawLen" type="text" value="2" maxlength="3" inputmode="numeric" autocomplete="off" />
+              </label>
+            </div>
+            <div class="btn-row">
+              <button type="button" id="btnRawRead" class="btn btn-ghost btn-sm">Register lesen</button>
+            </div>
+            <label class="field">
+              <span>Schreibwert (Hex-Bytes, z. B. <code>20 00</code> für 32 km/h)</span>
+              <input id="rawWriteHex" type="text" placeholder="20 00" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+            </label>
+            <div class="btn-row">
+              <button type="button" id="btnRawWriteNr" class="btn btn-ghost btn-sm">Schreiben writeNR (0x03)</button>
+              <button type="button" id="btnRawWriteAck" class="btn btn-ghost btn-sm">Schreiben mit ACK (0x02)</button>
+              <button type="button" id="btnRawReadAfter" class="btn btn-ghost btn-sm">Readback</button>
+            </div>
+            <pre id="rawOut" class="raw-out" aria-live="polite">Noch keine Diagnose ausgeführt.</pre>
+          </div>
+        </details>
+
+        <details class="acc" id="infoDetails">
+          <summary>Protokoll- &amp; Sicherheitshinweise</summary>
+          <div class="acc-body">
+            <ul class="fine-list">
+              <li>Alle Bluetooth-Daten verarbeiten ausschließlich dein iPhone in Bluefy. Der Server liefert nur statische Dateien aus – keine Cloud, kein Konto, keine Telemetrie.</li>
+              <li>Das Tool erkennt das Protokoll automatisch: klassisches Ninebot-Protokoll (<code>5A A5</code>, Nordic UART) sowie Encryption2 (Gen3 <code>5A B5</code> / Gen2 <code>5A A5</code>) auf dem Ninebot-Custom-Service oder Nordic UART. Bei generischem Werbenamen („KickScooter“) oder nur einem Service werden zuerst die neueren Pfade probiert; der Schlüssel ist dann die Seriennummer aus dem GATT-Namen (<code>0x2A00</code>) bzw. die manuell eingegebene Seriennummer.</li>
+              <li>Jeder Schreibvorgang wird per Readback überprüft. Meldet der Roller einen anderen Wert, gilt der Schritt als fehlgeschlagen.</li>
+              <li>Größte Hürde für 32 km/h auf deutschen E3-Modellen ist die Regionssperre (VCU/Firmware), nicht die reine Registergrenze. Details siehe Abschnitt „Region / Seriennummer“.</li>
+            </ul>
+          </div>
+        </details>
+      </section>
+
+      <!-- ============================ LOG ============================ -->
+      <section class="card" id="logCard" aria-labelledby="hLog">
+        <div class="card-head">
+          <div class="card-title"><span class="step-no">06</span><h2 id="hLog">Bluetooth-Protokoll</h2><span id="logCount" class="pill pill-dim">0</span></div>
+          <div class="icon-row">
+            <button type="button" id="btnLogCopy" class="icon-btn" title="Log kopieren" aria-label="Log kopieren">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 9h10v12H9Zm-4 6V3h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button type="button" id="btnLogDownload" class="icon-btn" title="Log als Datei speichern" aria-label="Log herunterladen">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button type="button" id="btnLogClear" class="icon-btn" title="Log leeren" aria-label="Log leeren">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </div>
+        <pre id="logView" class="log" aria-live="off"></pre>
+      </section>
+
+      <footer class="foot">
+        <p><strong>VenoraTuning</strong> · Version 1.0.0 · Kein Produkt von Segway-Ninebot. Alle Marken gehören ihren jeweiligen Inhabern.</p>
+        <p>Nutzung ausschließlich auf Privatgelände und auf eigenes Risiko. Im öffentlichen Straßenverkehr erlischt bei Änderungen an der bauartgenehmigten Höchstgeschwindigkeit die Betriebserlaubnis (ABE); der Versicherungsschutz kann entfallen. Firmware, Region und Bauteilstände können Funktionen einschränken oder verhindern.</p>
+      </footer>
+    </main>
+  </div>
+
+  <!-- ============================ PAIRING OVERLAY ============================ -->
+  <div id="pairOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="pairTitle" hidden>
+    <div class="overlay-card pair-card">
+      <div class="pulse" aria-hidden="true">
+        <span class="pulse-dot"></span>
+      </div>
+      <h3 id="pairTitle">Power-Knopf drücken</h3>
+      <p id="pairText">Drücke <strong>jetzt einmal kurz</strong> den Power-Knopf am Roller, damit die Verbindung bestätigt wird.</p>
+      <div class="pair-serial" id="pairSerial" hidden></div>
+      <div class="countdown"><span id="pairCountdown">60</span><small>s</small></div>
+      <div class="bar"><div id="pairBar" class="bar-fill"></div></div>
+      <p class="fine" id="pairHint">Warte auf Bestätigung des Rollers … Das Fenster schließt sich automatisch, sobald die Verbindung bestätigt ist.</p>
+    </div>
+  </div>
+
+  <!-- ============================ CONFIRM MODAL ============================ -->
+  <div id="confirmModal" class="overlay" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" hidden>
+    <div class="overlay-card">
+      <h3 id="confirmTitle">Bestätigen</h3>
+      <div id="confirmBody" class="confirm-body"></div>
+      <div class="btn-row btn-row-end">
+        <button type="button" id="confirmCancel" class="btn btn-ghost">Abbrechen</button>
+        <button type="button" id="confirmOk" class="btn btn-danger">Fortfahren</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <noscript>
+    <div class="noscript">VenoraTuning benötigt JavaScript. Bitte aktiviere JavaScript in Bluefy und lade die Seite neu.</div>
+  </noscript>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

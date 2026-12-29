@@ -1,0 +1,144 @@
+name: VenoraTuning iOS IPA
+
+# Baut eine unsignierte arm64-IPA für AltStore / SideStore / Sideloadly.
+# Läuft auf einem macOS-Runner (Xcode ist nur dort verfügbar) und veröffentlicht die IPA
+# als GitHub-Release "ios-latest".
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - 'index.html'
+      - 'css/**'
+      - 'js/**'
+      - 'assets/**'
+      - 'manifest.webmanifest'
+      - 'offline.html'
+      - '.github/workflows/build-ipa.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-ipa
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Web-App in den iOS-Ordner kopieren
+        run: |
+          set -euo pipefail
+          rm -rf ios/web
+          mkdir -p ios/web
+          cp -R index.html css js assets offline.html manifest.webmanifest ios/web/
+          test -f ios/web/index.html
+          test -f ios/web/js/ninebot.js
+          test -f ios/web/js/crypto.js
+          test -f ios/web/js/protocol.js
+          test -f ios/web/js/app.js
+          ls ios/web
+
+      - name: Python prüfen
+        run: python3 --version
+
+      - name: Bluetooth-Brücke als Swift einbetten
+        run: |
+          set -euo pipefail
+          python3 ios/gen_bridge.py
+          git diff --exit-code -- ios/VenoraTuning/GeneratedBridgeScript.swift \
+            || { echo "GeneratedBridgeScript.swift war nicht aktuell – bitte 'python ios/gen_bridge.py' ausführen und committen."; exit 1; }
+
+      - name: XcodeGen installieren
+        run: brew install xcodegen
+
+      - name: Xcode-Projekt erzeugen
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          xcodegen generate --spec project.yml
+          ls -la
+          grep -q "web" VenoraTuning.xcodeproj/project.pbxproj
+
+      - name: Unsigned arm64-App bauen
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/xcodebuild.log"
+          set +e
+          xcodebuild \
+            -project VenoraTuning.xcodeproj \
+            -scheme VenoraTuning \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            DEVELOPMENT_TEAM="" \
+            build > "$LOG" 2>&1
+          STATUS=$?
+          set -e
+          grep -E "(error:|warning: .*(Venora|BluetoothBridge|WebView|bridge)|BUILD (SUCCEEDED|FAILED))" "$LOG" || true
+          if [ "$STATUS" -ne 0 ] || ! grep -q "BUILD SUCCEEDED" "$LOG"; then
+            echo "----- Letzte 160 Zeilen des Build-Logs -----"
+            tail -n 160 "$LOG"
+            exit 1
+          fi
+
+      - name: Bundle prüfen und IPA packen
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/build/Build/Products/Release-iphoneos/VenoraTuning.app"
+          test -f "$APP/web/index.html"
+          test -f "$APP/web/js/ninebot.js"
+          test -f "$APP/web/js/crypto.js"
+          test -f "$APP/web/js/protocol.js"
+          test -f "$APP/web/js/app.js"
+          test -f "$APP/web/assets/icon-192.png"
+          test -f "$APP/AppIcon60x60@2x.png" || ls "$APP" | grep -i AppIcon
+          /usr/libexec/PlistBuddy -c "Print :NSBluetoothAlwaysUsageDescription" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          lipo -archs "$APP/VenoraTuning"
+          rm -rf "$RUNNER_TEMP/Payload" "$RUNNER_TEMP/VenoraTuning.ipa"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          zip -qry -9 VenoraTuning.ipa Payload
+          ls -lh VenoraTuning.ipa
+          unzip -l VenoraTuning.ipa | grep -E "Payload/VenoraTuning.app/(web/index.html|web/js/ninebot.js|Info.plist|VenoraTuning)$"
+
+      - name: IPA als Release "ios-latest" veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          TAG="ios-latest"
+          TITLE="VenoraTuning iOS (AltStore / Sideloadly)"
+          NOTES="Automatisch gebauter, **unsignierter** iOS-Build (arm64, Bundle-ID \`org.venoratuning.app\`) von VenoraTuning.
+
+          **Installation mit AltStore (Windows/Mac) oder Sideloadly:**
+          1. \`VenoraTuning.ipa\` herunterladen.
+          2. AltStore starten → **My Apps** → **+** (oben links) → IPA auswählen. AltStore signiert die App mit deiner eigenen Apple-ID (kostenlos, 7 Tage gültig; AltStore verlängert automatisch, solange iPhone und AltStore-Server erreichbar sind).
+          3. Beim ersten Start Bluetooth erlauben.
+
+          **Enthalten:** komplette Web-App (offline im Bundle, kein Server nötig), native CoreBluetooth-Brücke statt Bluefy, App-Icon. Der Quellcode liegt im Repository unter \`ios/\`.
+
+          Hinweis: Nutzung nur auf Privatgelände – im öffentlichen Straßenverkehr erlöschen ABE und Versicherungsschutz."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" VenoraTuning.ipa --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" VenoraTuning.ipa --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES" --latest
+          fi
+          echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+          echo "Direkt-Download: https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/VenoraTuning.ipa"

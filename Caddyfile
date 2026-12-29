@@ -1,0 +1,21 @@
+# VenoraTuning – Caddy (automatisches HTTPS über Let's Encrypt)
+# Voraussetzung: venoratuning.duckdns.org zeigt auf die Server-IP (91.212.121.105),
+# Ports 80 und 443 sind in Firewall/Router offen.
+#
+# Start:   caddy run --config /etc/caddy/Caddyfile   (Systemdienst: systemctl restart caddy)
+# Wichtig: Die Seite MUSS über https://venoratuning.duckdns.org geöffnet werden (Bluefy).
+
+venoratuning.duckdns.org {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3000
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	log {
+		output stderr
+		format console
+	}
+}

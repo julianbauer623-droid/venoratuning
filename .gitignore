@@ -1,0 +1,32 @@
+# Node / Python
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Tests / Artefakte
+tests/.vectors*
+tests/artifacts/
+tests/screenshots/
+*.log
+
+# Lokale Geheimnisse / Konfiguration
+.env
+.env.*
+!.env.example
+
+# iOS-Build (wird im GitHub-Actions-Workflow erzeugt)
+ios/web/
+ios/*.xcodeproj/
+ios/build/
+ios/DerivedData/
+ios/.build/
+*.ipa
+.swiftpm/
+
+# Betriebssystem / Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
