@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#05070b" />
+  <meta name="description" content="VenoraTuning für Segway-Ninebot E3 / E3 Pro als native iOS-App: direkt in AltStore öffnen, Quell-URL hinzufügen oder die IPA herunterladen." />
+  <title>VenoraTuning für iPhone installieren – AltStore, IPA &amp; Quell-URL</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <main class="wrap">
+    <!-- ============================ HERO ============================ -->
+    <section class="card hero">
+      <img class="hero-banner" src="header.png" alt="" width="1200" height="400" />
+      <div class="hero-body">
+        <div class="eyebrow">
+          <img src="icon-192.png" alt="" width="34" height="34" />
+          <span>VenoraTuning · iOS-App</span>
+          <span class="pill" id="versionPill">v1.2.0</span>
+        </div>
+        <h1>VenoraTuning auf dem iPhone installieren</h1>
+        <p class="lead">
+          Segway-Ninebot <strong>E3 / E3 Pro</strong> entsperren, Sport 32&nbsp;km/h, Seriennummern-Test und Diagnose –
+          als native iOS-App mit <strong>CoreBluetooth</strong>. Komplett offline, ohne Bluefy und ohne Server.
+        </p>
+        <div class="chips" aria-label="Eigenschaften">
+          <span class="chip">iOS 15.0+</span>
+          <span class="chip">arm64</span>
+          <span class="chip">AltStore Classic</span>
+          <span class="chip">Sideloadly</span>
+          <span class="chip">offline</span>
+        </div>
+
+        <div class="actions">
+          <a id="openAltStore" class="btn btn-primary" data-altstore
+             href="altstore-classic://source?url=https%3A%2F%2Fjulianbauer623-droid.github.io%2Fvenoratuning%2Faltstore.json">
+            <span class="btn-title">In AltStore öffnen</span>
+            <span class="btn-sub">Quelle hinzufügen – App erscheint in AltStore</span>
+          </a>
+          <a id="installDirect" class="btn btn-secondary" data-altstore
+             href="altstore-classic://install?url=https%3A%2F%2Fjulianbauer623-droid.github.io%2Fvenoratuning%2FVenoraTuning.ipa">
+            <span class="btn-title">IPA direkt in AltStore installieren</span>
+            <span class="btn-sub">ohne Quelle – lädt die IPA und startet die Installation</span>
+          </a>
+          <a id="downloadIpa" class="btn btn-ghost" href="VenoraTuning.ipa" download>
+            <span class="btn-title">IPA herunterladen</span>
+            <span class="btn-sub" id="sizeBadge">für Sideloadly oder manuelle Installation</span>
+          </a>
+        </div>
+
+        <p class="hint">
+          Diese Seite auf dem <strong>iPhone in Safari</strong> öffnen und auf einen AltStore-Button tippen.
+          Voraussetzung: <strong>AltStore Classic</strong> (2.2 oder neuer) ist installiert. Auf dem PC oder in
+          Vorschau-Apps reagieren die AltStore-Buttons nicht – dort kannst du die IPA herunterladen oder die
+          Quell-URL kopieren.
+        </p>
+      </div>
+    </section>
+
+    <!-- ============================ WARNUNG ALTSERVER ============================ -->
+    <section class="card notice notice-warn" aria-labelledby="altserverTitle">
+      <h2 id="altserverTitle">AltStore meldet „AltServer could not be found“?</h2>
+      <p>
+        Dann erreicht AltStore Classic deinen AltServer nicht. Für die Installation über AltStore Classic muss
+        <strong>AltServer</strong> auf einem PC/Mac im selben WLAN laufen (oder ein eingerichteter Remote-AltServer
+        erreichbar sein). Ohne PC nimm stattdessen <a href="#sideother">SideStore</a> (einmalig einrichten, danach
+        ohne PC) oder installiere die IPA per <a href="#sideloadly">Sideloadly</a>.
+      </p>
+    </section>
+
+    <!-- ============================ SCHRITTE ============================ -->
+    <section class="section" aria-labelledby="stepsTitle">
+      <h2 id="stepsTitle">So klappt die Installation in AltStore</h2>
+      <ol class="steps">
+        <li class="card step">
+          <span class="step-num">1</span>
+          <div>
+            <h3>Seite auf dem iPhone öffnen</h3>
+            <p>In <strong>Safari</strong> diese Seite aufrufen. AltStore Classic muss installiert und schon einmal
+              mit deiner Apple-ID eingerichtet sein.</p>
+          </div>
+        </li>
+        <li class="card step">
+          <span class="step-num">2</span>
+          <div>
+            <h3>„In AltStore öffnen“ antippen</h3>
+            <p>Safari fragt, ob AltStore geöffnet werden darf → <strong>Öffnen</strong>. AltStore fügt die Quelle
+              <em>VenoraTuning</em> hinzu und zeigt die App an. Tippe dort auf <strong>Install</strong> bzw.
+              <strong>Free</strong> und bestätige mit deiner Apple-ID.</p>
+          </div>
+        </li>
+        <li class="card step">
+          <span class="step-num">3</span>
+          <div>
+            <h3>Bluetooth erlauben &amp; verbinden</h3>
+            <p>App auf dem Homescreen öffnen → <strong>Bluetooth erlauben</strong>. Roller einschalten, Segway-App
+              komplett schließen, in VenoraTuning <strong>„Mit Roller verbinden“</strong> antippen. Falls der
+              GATT-Name nicht lesbar ist: 14-stellige Seriennummer im Bereich „Seriennummer &amp; Pairing-Passwort“
+              eintragen.</p>
+          </div>
+        </li>
+      </ol>
+      <p class="fine">
+        Klappt der Button nicht? Öffne die Seite in Safari (nicht im In-App-Browser von Instagram, WhatsApp &amp; Co.)
+        oder nutze die Quell-URL unten bzw. den direkten IPA-Download. Ältere AltStore-Versionen kennen den
+        <code>altstore-classic://</code>-Link noch nicht – dort die Quell-URL manuell hinzufügen.
+      </p>
+    </section>
+
+    <!-- ============================ QUELL-URL ============================ -->
+    <section class="card" id="source" aria-labelledby="sourceTitle">
+      <h2 id="sourceTitle">Link für AltStore (Quell-URL)</h2>
+      <p>
+        Du kannst die Quelle auch <strong>direkt in AltStore eingeben</strong>:
+        AltStore Classic → <strong>Browse → Sources → +</strong> (bzw. <strong>Sources</strong>) → URL einfügen →
+        <strong>Add</strong>. Danach erscheint <strong>VenoraTuning</strong> in der Quelle und du kannst die App
+        installieren. Updates werden automatisch angeboten, sobald eine neue Version veröffentlicht wird.
+      </p>
+      <div class="copy-row">
+        <code id="sourceUrl">https://julianbauer623-droid.github.io/venoratuning/altstore.json</code>
+        <button type="button" class="btn btn-small btn-secondary"
+                data-copy="https://julianbauer623-droid.github.io/venoratuning/altstore.json">Kopieren</button>
+      </div>
+      <p class="fine">
+        Die Quell-URL muss auf <code>altstore.json</code> enden – nicht die Adresse dieser Seite eingeben.
+        Die JSON-Datei wird bei jedem Build automatisch mit Version, Größe und Download-Link der aktuellen IPA erzeugt.
+      </p>
+    </section>
+
+    <!-- ============================ IPA DOWNLOAD ============================ -->
+    <section class="card" id="download" aria-labelledby="downloadTitle">
+      <h2 id="downloadTitle">IPA direkt herunterladen</h2>
+      <p>
+        Die IPA ist <strong>unsigniert</strong> (arm64, Bundle-ID <code>org.venoratuning.app</code>) und wird von
+        AltStore, SideStore oder Sideloadly mit deiner eigenen Apple-ID signiert.
+      </p>
+      <dl class="meta-grid">
+        <div><dt>Version</dt><dd id="metaVersion">1.2.0</dd></div>
+        <div><dt>Größe</dt><dd id="metaSize">–</dd></div>
+        <div><dt>Mindest-iOS</dt><dd id="metaMinOS">15.0</dd></div>
+        <div><dt>Build</dt><dd id="metaDate">–</dd></div>
+      </dl>
+      <div class="actions actions-compact">
+        <a class="btn btn-primary" href="VenoraTuning.ipa" download>
+          <span class="btn-title">VenoraTuning.ipa herunterladen</span>
+          <span class="btn-sub">direkter Download von dieser Seite</span>
+        </a>
+        <a class="btn btn-ghost" href="altstore.json" target="_blank" rel="noopener">
+          <span class="btn-title">altstore.json ansehen</span>
+          <span class="btn-sub">Quell-Datei für AltStore</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- ============================ ANDERE WEGE ============================ -->
+    <section class="section" id="sideother" aria-labelledby="otherTitle">
+      <h2 id="otherTitle">Andere Installationswege</h2>
+      <div class="grid-2">
+        <article class="card">
+          <h3>SideStore (ohne PC nach der Einrichtung)</h3>
+          <p>SideStore ist ein AltStore-Fork, der Apps direkt auf dem iPhone signiert und verlängert. Einmalig per PC
+            einrichten, danach genügt diese Quelle oder die IPA:</p>
+          <div class="actions actions-compact">
+            <a class="btn btn-secondary" data-altstore
+               href="sidestore://source?url=https%3A%2F%2Fjulianbauer623-droid.github.io%2Fvenoratuning%2Faltstore.json">
+              <span class="btn-title">In SideStore öffnen</span>
+              <span class="btn-sub">Quelle hinzufügen</span>
+            </a>
+          </div>
+          <p class="fine">Anleitung: <a href="https://sidestore.io" target="_blank" rel="noopener">sidestore.io</a></p>
+        </article>
+
+        <article class="card" id="sideloadly">
+          <h3>Sideloadly (Windows / Mac)</h3>
+          <ol class="mini-steps">
+            <li>IPA oben herunterladen.</li>
+            <li>iPhone per USB anschließen, Sideloadly öffnen.</li>
+            <li>IPA ins Fenster ziehen, Apple-ID eintragen, <strong>Start</strong>.</li>
+            <li>Auf dem iPhone: Einstellungen → Allgemein → VPN &amp; Geräteverwaltung → Entwickler-App → Vertrauen.</li>
+          </ol>
+          <p class="fine">Kostenlos, aber die App muss nach 7 Tagen neu signiert werden.</p>
+        </article>
+
+        <article class="card">
+          <h3>Ohne App: Chrome auf Android oder PC</h3>
+          <p>
+            Web Bluetooth funktioniert in Chrome auf Android sowie in Chrome/Edge auf Windows – dort die Web-App
+            öffnen und direkt verbinden. Auf dem iPhone geht das nur mit Bluefy oder der nativen App.
+          </p>
+          <div class="actions actions-compact">
+            <a class="btn btn-ghost" href="https://venoratuning.duckdns.org/?app=1" target="_blank" rel="noopener">
+              <span class="btn-title">Web-App öffnen</span>
+              <span class="btn-sub">venoratuning.duckdns.org/?app=1</span>
+            </a>
+          </div>
+        </article>
+
+        <article class="card">
+          <h3>Was ist in der App enthalten?</h3>
+          <ul class="check-list">
+            <li>Komplette Web-App als klassisches Skript-Bundle – läuft offline per <code>file://</code></li>
+            <li>Native CoreBluetooth-Brücke (Suche, GATT, Read/Write/Notify) statt Bluefy</li>
+            <li>Ehrliche Readback-Anzeige nach jeder Aktion – kein vorgetäuschter Erfolg</li>
+            <li>App-Icon, Bundle-ID <code>org.venoratuning.app</code>, Version <span id="inlineVersion">1.2.0</span></li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================ FAQ ============================ -->
+    <section class="section" aria-labelledby="faqTitle">
+      <h2 id="faqTitle">Häufige Fragen</h2>
+      <div class="faq">
+        <details class="card">
+          <summary>In AltStore gibt es kein „+“ – wo ist es?</summary>
+          <p>Das „+“ zum Hinzufügen einer IPA gibt es nur in <strong>AltStore Classic</strong> im Tab
+            <strong>My Apps</strong>. Wenn du AltStore PAL (die EU-Variante über einen alternativen App-Marktplatz)
+            nutzt, unterstützt sie keine beliebigen unsignierten IPAs. Nutze dann diese Seite mit AltStore Classic,
+            SideStore oder Sideloadly.</p>
+        </details>
+        <details class="card">
+          <summary>AltStore sagt „AltServer could not be found“</summary>
+          <p>AltStore Classic braucht für Signatur und Installation eine Verbindung zu <strong>AltServer</strong>.
+            Starte AltServer auf dem PC/Mac, verbinde das iPhone per USB oder stelle sicher, dass beide im selben
+            WLAN sind, erlaube AltServer in der Firewall (privates Netzwerk) und entsperre das iPhone. Ohne PC:
+            SideStore oder Sideloadly.</p>
+        </details>
+        <details class="card">
+          <summary>Muss ich die IPA herunterladen, wenn ich „In AltStore öffnen“ nutze?</summary>
+          <p>Nein. AltStore lädt die IPA automatisch über den in der Quelle hinterlegten Link. Der Button
+            <strong>„IPA herunterladen“</strong> ist für Sideloadly oder manuelle Installation gedacht.</p>
+        </details>
+        <details class="card">
+          <summary>Wie lange läuft die App mit kostenloser Apple-ID?</summary>
+          <p>Von AltStore/SideStore signierte Apps laufen 7 Tage; AltStore verlängert sie automatisch, solange
+            AltServer erreichbar ist. Mit einem kostenpflichtigen Apple Developer Programm läuft die Signatur ein Jahr.
+            Deine App-Daten bleiben beim Neu-Signieren erhalten.</p>
+        </details>
+        <details class="card">
+          <summary>Werden meine Daten hochgeladen?</summary>
+          <p>Nein. Die App lädt ihre Oberfläche und die Bluetooth-Brücke aus dem App-Bundle und spricht direkt per
+            CoreBluetooth mit dem Roller. Es gibt keinen Server, kein Konto und kein Tracking. Seriennummer und
+            Pairing-Passwort bleiben lokal auf dem iPhone gespeichert.</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- ============================ RECHTLICHES ============================ -->
+    <section class="card notice notice-legal" aria-labelledby="legalTitle">
+      <h2 id="legalTitle">Rechtlicher Hinweis</h2>
+      <p>
+        Nutzung <strong>ausschließlich auf Privatgelände</strong> und auf eigenes Risiko. Im öffentlichen
+        Straßenverkehr erlischt bei Änderungen an der bauartgenehmigten Höchstgeschwindigkeit die Betriebserlaubnis
+        (ABE); der Versicherungsschutz kann entfallen. Firmware, Region und Bauteilstände können Funktionen
+        einschränken oder verhindern. Kein Produkt von Segway-Ninebot; alle Marken gehören ihren jeweiligen Inhabern.
+      </p>
+    </section>
+
+    <footer class="foot">
+      <p>
+        <strong>VenoraTuning</strong> · <span id="footVersion">Version 1.2.0</span> ·
+        <a href="https://github.com/julianbauer623-droid/venoratuning" target="_blank" rel="noopener">Quellcode auf GitHub</a> ·
+        <a href="altstore.json" target="_blank" rel="noopener">AltStore-Quelle</a>
+      </p>
+      <p class="fine">Nicht auf echter E3/E3-Pro-Hardware getestet – Protokoll- und Bluetooth-Logik sind gegen Mocks und im Bundle-Test geprüft.</p>
+    </footer>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <noscript>
+    <div class="toast toast-show">JavaScript ist deaktiviert. Du kannst die IPA trotzdem über
+      <a href="VenoraTuning.ipa">diesen Link herunterladen</a>.</div>
+  </noscript>
+  <script src="app.js"></script>
+</body>
+</html>

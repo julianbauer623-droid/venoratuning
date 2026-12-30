@@ -65,24 +65,30 @@ Kommt kein Zertifikat: `C:\xampp\apache\logs\error.log` ansehen (Zeilen mit `md:
 
 Weil Bluefy bei manchen iOS-Versionen GATT-Name (`0x2A00`) oder Benachrichtigungen nicht sauber liefert, gibt es dieselbe Oberfläche zusätzlich als **echte iOS-App** mit **CoreBluetooth** statt Web Bluetooth. Die App ist **komplett offline** (Web-App, Icons und die JS-Brücke liegen im App-Bundle) – kein Server, kein HTTPS, keine Domain nötig. Bluefy wird nicht mehr gebraucht.
 
-### IPA herunterladen
+### Installations-Website, IPA und AltStore-Quelle
 
-Der Build läuft automatisch auf GitHub Actions (Ubuntu-Runner mit `clang`, iPhoneOS-SDK und `ld64.lld` – ganz ohne macOS/Xcode) und wird als Release veröffentlicht:
+Der Build läuft automatisch auf GitHub Actions (Ubuntu-Runner mit `clang`, iPhoneOS-SDK und `ld64.lld` – ganz ohne macOS/Xcode) und veröffentlicht die IPA im Release `ios-latest` sowie die Installations-Website auf GitHub Pages:
 
-- Release-Seite: **https://github.com/julianbauer623-droid/venoratuning/releases/latest** (Tag `ios-latest`)
-- Direkt-Download: **https://github.com/julianbauer623-droid/venoratuning/releases/download/ios-latest/VenoraTuning.ipa**
-- Actions-Log: https://github.com/julianbauer623-droid/venoratuning/actions/workflows/build-ipa.yml
+- **Installations-Website (auf dem iPhone in Safari öffnen):** **https://julianbauer623-droid.github.io/venoratuning/**
+- **AltStore-Quell-URL (in AltStore Classic eingeben oder per Link öffnen):** **https://julianbauer623-droid.github.io/venoratuning/altstore.json**
+  - In AltStore öffnen: `altstore-classic://source?url=https%3A%2F%2Fjulianbauer623-droid.github.io%2Fvenoratuning%2Faltstore.json`
+  - IPA direkt in AltStore installieren: `altstore-classic://install?url=https%3A%2F%2Fjulianbauer623-droid.github.io%2Fvenoratuning%2FVenoraTuning.ipa`
+  - SideStore: `sidestore://source?url=https%3A%2F%2Fjulianbauer623-droid.github.io%2Fvenoratuning%2Faltstore.json`
+- **IPA direkt von der Website:** https://julianbauer623-droid.github.io/venoratuning/VenoraTuning.ipa
+- **Release-Seite:** https://github.com/julianbauer623-droid/venoratuning/releases/tag/ios-latest · **Direkt-Download:** https://github.com/julianbauer623-droid/venoratuning/releases/download/ios-latest/VenoraTuning.ipa
+- **Actions-Logs:** https://github.com/julianbauer623-droid/venoratuning/actions/workflows/build-ipa.yml (Build + Pages) und `deploy-pages.yml` (nur Website)
 
-Die IPA ist **unsigniert** (arm64, Bundle-ID `org.venoratuning.app`, Anzeigename „VenoraTuning“, Mindest-iOS 15.0). Signiert wird sie erst auf deinem Gerät durch AltStore/Sideloadly mit deiner Apple-ID.
+Die IPA ist **unsigniert** (arm64, Bundle-ID `org.venoratuning.app`, Anzeigename „VenoraTuning“, Mindest-iOS 15.0). Signiert wird sie erst auf deinem Gerät durch AltStore/SideStore/Sideloadly mit deiner Apple-ID. `altstore.json` ist eine AltStore-Classic-Quelle (kein AltStore-PAL-Marktplatz): Sie enthält Version, Build, Mindest-iOS, exakte IPA-Größe, Download-URL und die Bluetooth-Datenschutztexte aus `Info.plist` und wird bei jedem Build aus der frisch gebauten IPA erzeugt. Updates erscheinen in AltStore automatisch, sobald eine neue Version veröffentlicht wird.
 
 ### Installation mit AltStore (empfohlen)
 
 1. **AltServer auf dem Windows-PC** installieren: https://altstore.io (bzw. `winget install --id AltStore.AltServer`). iTunes (Microsoft-Store-Version) und iCloud müssen installiert sein.
 2. iPhone per **USB** anschließen, „Diesem Computer vertrauen“ tippen, AltServer im Infobereich (Taskleiste) starten und **„Install AltStore“ → dein iPhone → Apple-ID + Passwort** wählen. AltStore wird auf dem iPhone installiert (kostenlose Apple-ID genügt).
 3. Auf dem iPhone: **Einstellungen → Allgemein → VPN & Geräteverwaltung → Entwickler-App „Apple Development: …“ → Vertrauen**.
-4. `VenoraTuning.ipa` herunterladen und aufs iPhone bringen (z. B. per AirDrop, iCloud Drive, Dateien-App oder Kabel/Explorer nach `Downloads`). Auf dem iPhone: **Dateien → VenoraTuning.ipa → Teilen → AltStore** (oder in AltStore: **My Apps → + → Datei auswählen**).
+4. **Am einfachsten:** Auf dem iPhone in Safari **https://julianbauer623-droid.github.io/venoratuning/** öffnen und **„In AltStore öffnen“** antippen (AltStore Classic 2.2+; fügt die Quelle hinzu, danach in AltStore auf **Install** tippen und Apple-ID bestätigen) – oder **„IPA direkt in AltStore installieren“**. Alternativ die Quell-URL `https://julianbauer623-droid.github.io/venoratuning/altstore.json` in AltStore unter **Browse → Sources → +** eingeben. Ohne Deep-Link: IPA herunterladen, aufs iPhone bringen (AirDrop, iCloud Drive, Dateien-App) und in AltStore **My Apps → +** auswählen.
 5. AltStore meldet sich mit deiner Apple-ID an, signiert die App und installiert sie auf dem Home-Bildschirm. Beim ersten Start: **Bluetooth erlauben** (und die Frage nach lokalen Netzwerken ist optional).
-6. Damit AltStore die App nach **7 Tagen** (Ablauf kostenloser Apple-IDs) automatisch erneuert, muss AltServer auf dem PC laufen und das iPhone im **gleichen WLAN** (oder per USB) erreichbar sein – AltStore verlängert dann im Hintergrund.
+6. Damit AltStore die App nach **7 Tagen** (Ablauf kostenloser Apple-IDs) automatisch erneuert, muss AltServer auf dem PC laufen und das iPhone im **gleichen WLAN** (oder per USB) erreichbar sein – AltStore verlängert dann im Hintergrund. Meldet AltStore **„AltServer could not be found“**, ist genau diese Verbindung gestört; die Website erklärt dann die Alternativen (SideStore oder Sideloadly).
+7. **AltStore PAL** (EU-Variante über einen alternativen App-Marktplatz) unterstützt keine beliebigen unsignierten IPAs – dafür braucht es AltStore Classic, SideStore oder Sideloadly. Für **SideStore** (nach einmaliger PC-Einrichtung ohne PC nutzbar) bietet die Website ebenfalls einen Link auf dieselbe Quelle.
 
 ### Alternative: Sideloadly (Windows/Mac, ohne AltStore auf dem iPhone)
 
@@ -98,7 +104,8 @@ Die IPA ist **unsigniert** (arm64, Bundle-ID `org.venoratuning.app`, Anzeigename
 
 ### Selbst bauen
 
-- **Automatisch:** Jeder Push auf `main` mit Änderungen an `ios/**`, `index.html`, `css/**`, `js/**` oder `assets/**` startet `.github/workflows/build-ipa.yml` (GitHub → Actions → „VenoraTuning iOS IPA“ → auch manuell per *Run workflow*). Der Workflow läuft auf `ubuntu-latest`, installiert bei Bedarf `clang`/`lld`/`zip` und ruft `bash ios/build_ipa.sh` auf. Das Skript baut mit `python3 ios/bundle_web.py` das iOS-Bundle (siehe unten), bettet `ios/VenoraTuning/bridge.js` per `python3 ios/gen_bridge.py` als ObjC-String ein, lädt einmalig das iPhoneOS-SDK 16.5 von `theos/sdks`, kompiliert die Objective-C-Quellen mit `clang` für `arm64-apple-ios15.0`, linkt unsigniert mit `ld64.lld`, packt `Payload/VenoraTuning.app` zur IPA und veröffentlicht sie im Release `ios-latest`.
+- **Automatisch:** Jeder Push auf `main` mit Änderungen an `ios/**`, `docs/**`, `index.html`, `css/**`, `js/**` oder `assets/**` startet `.github/workflows/build-ipa.yml` (GitHub → Actions → „VenoraTuning iOS IPA“ → auch manuell per *Run workflow*). Der Workflow läuft auf `ubuntu-latest`, installiert bei Bedarf `clang`/`lld`/`zip` und ruft `bash ios/build_ipa.sh` auf. Das Skript baut mit `python3 ios/bundle_web.py` das iOS-Bundle (siehe unten), bettet `ios/VenoraTuning/bridge.js` per `python3 ios/gen_bridge.py` als ObjC-String ein, lädt einmalig das iPhoneOS-SDK 16.5 von `theos/sdks`, kompiliert die Objective-C-Quellen mit `clang` für `arm64-apple-ios15.0`, linkt unsigniert mit `ld64.lld`, packt `Payload/VenoraTuning.app` zur IPA und veröffentlicht sie im Release `ios-latest`. Danach baut `python3 ios/make_site.py --ipa ios/build/VenoraTuning.ipa --out site` die Seite: `docs/` + IPA + frisch erzeugte `altstore.json`; das Pages-Artefakt wird über `actions/deploy-pages` unter https://julianbauer623-droid.github.io/venoratuning/ veröffentlicht (Job `deploy-pages`).
+- **Nur Website aktualisieren (optional, manuell):** `.github/workflows/deploy-pages.yml` per *Run workflow* starten – lädt die aktuelle IPA aus dem Release `ios-latest` und baut daraus die Seite neu (ohne IPA-Build). Automatisch läuft die Website immer im Build-Workflow mit, damit es keine parallelen Pages-Deployments gibt.
 - **Wichtig – ES-Module unter `file://`:** WKWebView führt bei `loadFileURL(...)` keine `<script type="module">`-Dateien aus (die Seite bliebe leer). `ios/bundle_web.py` zieht deshalb `crypto.js`, `protocol.js`, `ninebot.js`, `tuning.js` und `app.js` zu einer klassischen Datei `ios/web/js/app.bundle.js` zusammen (eine IIFE, `'use strict'`; kollidierende Top-Level-Namen wie `sleep`/`hex2` werden in späteren Dateien automatisch umbenannt) und verweist in `ios/web/index.html` auf dieses Bundle. `tests/ios-bundle-test.mjs` lädt `ios/web/index.html` in Headless-Chrome per `file://` und prüft Verbindung + Sport 32 über das Bundle.
 - **Lokal bauen (Linux/WSL):** Voraussetzungen: `bash`, `python3`, `clang`, `ld64.lld` (Paket `lld`), `curl`, `tar`, `xz`, `zip`. Dann einfach `bash ios/build_ipa.sh` – das SDK wird automatisch nach `${RUNNER_TEMP:-/tmp}/venora-ios-sdk` geladen, die fertige IPA liegt unter `ios/build/VenoraTuning.ipa`. Auf macOS ist der GitHub-Actions-Workflow der einfachere Weg.
 - **Aufbau:** `ios/VenoraTuning/VenoraTuningApp.m` (UIKit-Einstieg), `WebView.m` (WKWebView, lädt `web/index.html` aus dem Bundle, öffnet externe Links in Safari), `BluetoothBridge.h/.m` (CoreBluetooth: Suche, GATT, Read/Write/Notify, Trennung), `bridge.js` (stellt der Web-App `window.__VENORA_BLUETOOTH__` bereit und öffnet eine eigene Geräteauswahl; wird per `WKScriptMessageHandlerWithReply` „venoraBLE“ mit der ObjC-Brücke verbunden), `ios/bundle_web.py` (baut `ios/web/`), `AppIcon60x60@2x.png`/`@3x.png` (App-Icon), `Info.plist`. `ios/web/` wird erzeugt und ist deshalb nicht im Git; `GeneratedBridgeScript.h/.m` werden erzeugt und mit eingecheckt (CI prüft die Synchronität).
@@ -265,6 +272,8 @@ node tests/bridge-tests.mjs          # native iOS-Brücke (ios/VenoraTuning/brid
                                      # Read/Write/Notify, Trennungs-Events, Fehlerweitergabe
 node tests/ios-bundle-test.mjs       # iOS-Bundle (ios/bundle_web.py) unter echtem file:// in Headless-Chrome:
                                      # klassisches app.bundle.js, App-Modus, Verbindung + Sport 32 mit Readback
+node tests/site-tests.mjs            # Installations-Website (docs/ + ios/make_site.py): altstore.json, Deep-Links,
+                                     # IPA-Download, Metadaten, iPhone-/Desktop-Layout, Kopieren-Button
 python tests/cross-check-crypto.py   # optional: Abgleich gegen Referenz-Implementierungen (Temp-Repos nötig)
 node tests/e2e.mjs                   # Headless-Chrome-E2E: echte UI wie in Bluefy (iPhone-Viewport),
                                      # Mock-Roller injiziert, 20 Screenshots in tests/screenshots/
@@ -296,9 +305,14 @@ deploy/setup-windows.ps1  Einrichtung auf Windows/XAMPP-Apache (RDP, mod_md/Let'
 deploy/deploy.ps1         Linux-Helfer: packen, per SSH hochladen, einrichten/aktualisieren
 tests/node-tests.mjs        Krypto- & Integrationstests (Node, ohne Abhängigkeiten)
 tests/bridge-tests.mjs      Tests der nativen iOS-Brücke (bridge.js in Sandbox + Fake-Native)
+tests/ios-bundle-test.mjs   iOS-Bundle (ios/web/) unter file:// in Headless-Chrome
+tests/site-tests.mjs        Installations-Website: altstore.json, Deep-Links, IPA-Download, Layout, Kopieren
 tests/e2e.mjs               Browser-E2E (Headless Chrome + CDP, echte UI + Mock-Roller)
-ios/                        native iOS-App (Objective-C: WKWebView + CoreBluetooth), App-Icon, Build-Skript
-.github/workflows/build-ipa.yml  baut die unsignierte IPA auf Ubuntu (clang + iPhoneOS-SDK) und veröffentlicht Release ios-latest
+ios/                        native iOS-App (Objective-C: WKWebView + CoreBluetooth), App-Icon, build_ipa.sh,
+                            bundle_web.py, gen_bridge.py, make_site.py (docs/ + IPA → site/ + altstore.json)
+docs/                       Installations-Website für GitHub Pages (index.html, style.css, app.js, Icons, header.png)
+.github/workflows/build-ipa.yml  baut die IPA auf Ubuntu (clang + iPhoneOS-SDK), veröffentlicht Release ios-latest und GitHub Pages
+.github/workflows/deploy-pages.yml  veröffentlicht nur die Website neu (IPA aus Release ios-latest)
 tests/mock-ble-runtime.js   Web-Bluetooth-Mock (nur Tests, wird nie ausgeliefert)
 tests/cross-check-crypto.py Referenz-Abgleich (Python + PyCryptodome)
 tools/make_assets.py        erzeugt Icons & QR-Code neu

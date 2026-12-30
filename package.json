@@ -10,6 +10,8 @@
     "test:crypto": "python tests/cross-check-crypto.py",
     "test:unit": "node tests/node-tests.mjs",
     "test:bridge": "node tests/bridge-tests.mjs",
+    "test:bundle": "node tests/ios-bundle-test.mjs",
+    "test:site": "node tests/site-tests.mjs",
     "test:e2e": "node tests/e2e.mjs"
   }
 }

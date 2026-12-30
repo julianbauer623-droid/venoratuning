@@ -288,6 +288,7 @@ function refreshEnvironment() {
   const hasBt = Boolean(getBluetooth());
   const bluefy = isBluefy();
   const nativeApp = isNativeApp();
+  document.documentElement.classList.toggle('native-app', nativeApp);
 
   $('#bluefyOpen').href = BLUEFY_OPEN_URL;
   $('#bluefyOpenTop').href = BLUEFY_OPEN_URL;

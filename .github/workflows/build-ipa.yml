@@ -2,7 +2,10 @@ name: VenoraTuning iOS IPA
 
 # Baut eine unsignierte arm64-IPA für AltStore / SideStore / Sideloadly – auf ubuntu-latest
 # mit clang + iPhoneOS-SDK (theos/sdks) + ld64.lld, ganz ohne macOS/Xcode.
-# Veröffentlicht die IPA als GitHub-Release "ios-latest".
+# Veröffentlicht:
+#   1. die IPA im GitHub-Release "ios-latest"
+#   2. die Installations-Website inkl. IPA + altstore.json auf GitHub Pages
+#      (https://julianbauer623-droid.github.io/venoratuning/)
 
 on:
   workflow_dispatch:
@@ -10,6 +13,7 @@ on:
     branches: [main]
     paths:
       - 'ios/**'
+      - 'docs/**'
       - 'index.html'
       - 'css/**'
       - 'js/**'
@@ -20,6 +24,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: ios-ipa
@@ -28,9 +34,11 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      ipa_size: ${{ steps.site.outputs.ipa_size }}
     steps:
       - name: Repository auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Build-Werkzeuge prüfen bzw. installieren
         run: |
@@ -46,6 +54,7 @@ jobs:
           clang --version | head -n 1
           command -v ld64.lld || ls -l /usr/lib/llvm-*/bin/ld64.lld
           zip -v | head -n 2
+          python3 --version
 
       - name: Web-App bündeln und unsignierte IPA bauen
         run: bash ios/build_ipa.sh
@@ -65,8 +74,9 @@ jobs:
           ! grep -q 'type="module"' "$APP/web/index.html"
           grep -q '<script src="js/app.bundle.js"></script>' "$APP/web/index.html"
           grep -q 'GeneratedBridgeScript' ios/VenoraTuning/GeneratedBridgeScript.m
+          grep -q 'julianbauer623-droid.github.io/venoratuning' "$APP/web/index.html"
           python3 - <<'PY'
-          import tarfile, zipfile
+          import zipfile
           with zipfile.ZipFile('ios/build/VenoraTuning.ipa') as z:
               names = z.namelist()
           for need in [
@@ -82,6 +92,40 @@ jobs:
           PY
           ls -lh ios/build/VenoraTuning.ipa
 
+      - name: Installations-Website bauen (docs/ + IPA + altstore.json)
+        id: site
+        run: |
+          set -euo pipefail
+          python3 ios/make_site.py \
+            --ipa ios/build/VenoraTuning.ipa \
+            --docs docs \
+            --out site \
+            --date "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          SIZE="$(stat -c%s ios/build/VenoraTuning.ipa)"
+          echo "ipa_size=$SIZE" >> "$GITHUB_OUTPUT"
+          ls -lh site/VenoraTuning.ipa site/altstore.json site/index.html
+          python3 - <<'PY'
+          import json, os, zipfile
+          with open('site/altstore.json', encoding='utf-8') as f:
+              src = json.load(f)
+          app = src['apps'][0]
+          ver = app['versions'][0]
+          assert src['name'] == 'VenoraTuning'
+          assert app['bundleIdentifier'] == 'org.venoratuning.app'
+          assert app['appPermissions']['privacy'].get('NSBluetoothAlwaysUsageDescription')
+          assert ver['downloadURL'] == 'https://julianbauer623-droid.github.io/venoratuning/VenoraTuning.ipa'
+          assert ver['size'] == os.path.getsize('site/VenoraTuning.ipa'), 'Groesse in altstore.json passt nicht zur IPA'
+          assert ver['minOSVersion'] == '15.0'
+          with zipfile.ZipFile('site/VenoraTuning.ipa') as z:
+              assert 'Payload/VenoraTuning.app/web/js/app.bundle.js' in z.namelist()
+          print('altstore.json ok:', ver['version'], 'Build', ver['buildVersion'], ver['size'], 'Bytes')
+          PY
+
+      - name: Pages-Artefakt hochladen
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
       - name: IPA als Release "ios-latest" veröffentlichen
         env:
           GH_TOKEN: ${{ github.token }}
@@ -90,12 +134,14 @@ jobs:
           IPA="ios/build/VenoraTuning.ipa"
           TAG="ios-latest"
           TITLE="VenoraTuning iOS (AltStore / Sideloadly)"
-          NOTES="Automatisch gebauter, **unsignierter** iOS-Build (arm64, Bundle-ID \`org.venoratuning.app\`) von VenoraTuning.
+          SITE="https://julianbauer623-droid.github.io/venoratuning/"
+          NOTES="Automatisch gebauter, **unsignierter** iOS-Build (arm64, Bundle-ID \`org.venoratuning.app\`, iOS 15.0+) von VenoraTuning.
 
-          **Installation mit AltStore (Windows/Mac) oder Sideloadly:**
-          1. \`VenoraTuning.ipa\` herunterladen.
-          2. AltStore starten → **My Apps** → **+** (oben links) → IPA auswählen. AltStore signiert die App mit deiner eigenen Apple-ID (kostenlos, 7 Tage gültig; AltStore verlängert automatisch, solange iPhone und AltStore-Server erreichbar sind).
-          3. Beim ersten Start Bluetooth erlauben.
+          **Schnellinstallation:**
+          - Installations-Website: ${SITE}
+          - In AltStore Classic öffnen (Quelle hinzufügen): \`altstore-classic://source?url=https%3A%2F%2Fjulianbauer623-droid.github.io%2Fvenoratuning%2Faltstore.json\`
+          - Quell-URL für AltStore: \`https://julianbauer623-droid.github.io/venoratuning/altstore.json\`
+          - IPA direkt: https://github.com/${GITHUB_REPOSITORY}/releases/download/ios-latest/VenoraTuning.ipa
 
           **Enthalten:** komplette Web-App als klassisches Skript-Bundle (läuft offline in der WKWebView per \`file://\`, kein Server nötig), native CoreBluetooth-Brücke statt Bluefy, App-Icon. Gebaut mit clang + iPhoneOS-SDK auf Linux (ohne Xcode). Der Quellcode liegt im Repository unter \`ios/\`.
 
@@ -108,3 +154,15 @@ jobs:
           fi
           echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
           echo "Direkt-Download: https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/VenoraTuning.ipa"
+          echo "Website: ${SITE}"
+
+  deploy-pages:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Auf GitHub Pages veröffentlichen
+        id: deployment
+        uses: actions/deploy-pages@v5

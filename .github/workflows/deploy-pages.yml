@@ -1,0 +1,68 @@
+name: VenoraTuning Website (Pages)
+
+# Veröffentlicht nur die Installations-Website neu (manuell, z. B. nach Änderungen an docs/
+# oder ios/make_site.py), ohne die IPA neu zu bauen. Die IPA wird aus dem Release "ios-latest"
+# geladen und mit der aktuellen altstore.json (Version, Größe, Datum) auf GitHub Pages gelegt.
+#
+# Automatisch läuft die Website immer im Workflow "VenoraTuning iOS IPA" mit (dort wird die
+# IPA frisch gebaut und danach Pages deployt) – so gibt es keine parallelen Pages-Deployments.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-site
+  cancel-in-progress: true
+
+jobs:
+  build-site:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v7
+
+      - name: IPA aus dem Release "ios-latest" laden
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p ios/build
+          gh release download ios-latest \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern VenoraTuning.ipa \
+            --dir ios/build \
+            --clobber
+          ls -lh ios/build/VenoraTuning.ipa
+          RELEASE_DATE="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/ios-latest" --jq '.assets[0].updated_at')"
+          echo "RELEASE_DATE=${RELEASE_DATE}" >> "$GITHUB_ENV"
+
+      - name: Installations-Website bauen
+        run: |
+          set -euo pipefail
+          python3 ios/make_site.py \
+            --ipa ios/build/VenoraTuning.ipa \
+            --docs docs \
+            --out site \
+            --date "$RELEASE_DATE"
+          ls -lh site/VenoraTuning.ipa site/altstore.json site/index.html
+
+      - name: Pages-Artefakt hochladen
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy-pages:
+    needs: build-site
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Auf GitHub Pages veröffentlichen
+        id: deployment
+        uses: actions/deploy-pages@v5
