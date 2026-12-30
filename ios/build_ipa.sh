@@ -132,7 +132,7 @@ expected = {
     "CFBundleIdentifier": "org.venoratuning.app",
     "CFBundleDisplayName": "VenoraTuning",
     "CFBundleExecutable": "VenoraTuning",
-    "CFBundleShortVersionString": "1.2.0",
+    "CFBundleShortVersionString": "1.2.1",
     "MinimumOSVersion": "15.0",
 }
 for key, value in expected.items():

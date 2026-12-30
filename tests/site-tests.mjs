@@ -229,8 +229,8 @@ await test('Versionseintrag passt zu Info.plist und zur IPA', () => {
   const app = source.apps[0];
   const v = app.versions[0];
   assert.equal(app.versions.length, 1);
-  assert.equal(v.version, '1.2.0');
-  assert.equal(v.buildVersion, '1');
+  assert.equal(v.version, '1.2.1');
+  assert.equal(v.buildVersion, '2');
   assert.equal(v.minOSVersion, '15.0');
   assert.equal(v.date, '2026-12-30T01:02:03Z');
   assert.equal(v.size, ipaSize, 'size muss exakt die IPA-Größe sein');
@@ -387,12 +387,12 @@ try {
       foot: document.getElementById('footVersion').textContent
     })`));
     const kb = Math.round(ipaSize / 1024) + ' KB';
-    assert.equal(meta.version, '1.2.0 (Build 1)');
+    assert.equal(meta.version, '1.2.1 (Build 2)');
     assert.equal(meta.size, kb);
     assert.equal(meta.minOS, '15.0');
     assert.equal(meta.date, '30.12.2026');
-    assert.equal(meta.pill, 'v1.2.0');
-    assert.equal(meta.foot, 'Version 1.2.0');
+    assert.equal(meta.pill, 'v1.2.1');
+    assert.equal(meta.foot, 'Version 1.2.1');
     assert.ok(meta.badge.includes(kb), 'Größe im Download-Button');
   });
 
