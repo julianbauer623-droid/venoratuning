@@ -74,7 +74,8 @@ jobs:
           ! grep -q 'type="module"' "$APP/web/index.html"
           grep -q '<script src="js/app.bundle.js"></script>' "$APP/web/index.html"
           grep -q 'GeneratedBridgeScript' ios/VenoraTuning/GeneratedBridgeScript.m
-          grep -q 'julianbauer623-droid.github.io/venoratuning' "$APP/web/index.html"
+          grep -q 'href="ios/"' "$APP/web/index.html"
+          grep -q 'native-hide' "$APP/web/index.html"
           python3 - <<'PY'
           import zipfile
           with zipfile.ZipFile('ios/build/VenoraTuning.ipa') as z:
