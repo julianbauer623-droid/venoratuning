@@ -75,7 +75,8 @@ Der Build läuft automatisch auf GitHub Actions (Ubuntu-Runner mit `clang`, iPho
   - IPA direkt in AltStore installieren: `altstore-classic://install?url=https%3A%2F%2Fjulianbauer623-droid.github.io%2Fvenoratuning%2FVenoraTuning.ipa`
   - SideStore: `sidestore://source?url=https%3A%2F%2Fjulianbauer623-droid.github.io%2Fvenoratuning%2Faltstore.json`
 - **IPA direkt von der Website:** https://julianbauer623-droid.github.io/venoratuning/VenoraTuning.ipa
-- **Release-Seite:** https://github.com/julianbauer623-droid/venoratuning/releases/tag/ios-latest · **Direkt-Download:** https://github.com/julianbauer623-droid/venoratuning/releases/download/ios-latest/VenoraTuning.ipa
+- **Release-Seite:** https://github.com/julianbauer623-droid/venoratuning/releases/tag/ios-latest · **Direkt-Download:** https://github.com/julianbauer623-droid/venoratuning/releases/download/ios-latest/VenoraTuning.ipa · **Paket für den Windows-Server:** https://github.com/julianbauer623-droid/venoratuning/releases/download/ios-latest/VenoraTuning-site-server.zip
+- **Auf dem eigenen Windows-Server (nach dem Entpacken des Server-Pakets):** https://venoratuning.duckdns.org/ios/ · Quelle: https://venoratuning.duckdns.org/ios/altstore.json
 - **Actions-Logs:** https://github.com/julianbauer623-droid/venoratuning/actions/workflows/build-ipa.yml (Build + Pages) und `deploy-pages.yml` (nur Website)
 
 Die IPA ist **unsigniert** (arm64, Bundle-ID `org.venoratuning.app`, Anzeigename „VenoraTuning“, Mindest-iOS 15.0). Signiert wird sie erst auf deinem Gerät durch AltStore/SideStore/Sideloadly mit deiner Apple-ID. `altstore.json` ist eine AltStore-Classic-Quelle (kein AltStore-PAL-Marktplatz): Sie enthält Version, Build, Mindest-iOS, exakte IPA-Größe, Download-URL und die Bluetooth-Datenschutztexte aus `Info.plist` und wird bei jedem Build aus der frisch gebauten IPA erzeugt. Updates erscheinen in AltStore automatisch, sobald eine neue Version veröffentlicht wird.
@@ -104,11 +105,47 @@ Die IPA ist **unsigniert** (arm64, Bundle-ID `org.venoratuning.app`, Anzeigename
 
 ### Selbst bauen
 
-- **Automatisch:** Jeder Push auf `main` mit Änderungen an `ios/**`, `docs/**`, `index.html`, `css/**`, `js/**` oder `assets/**` startet `.github/workflows/build-ipa.yml` (GitHub → Actions → „VenoraTuning iOS IPA“ → auch manuell per *Run workflow*). Der Workflow läuft auf `ubuntu-latest`, installiert bei Bedarf `clang`/`lld`/`zip` und ruft `bash ios/build_ipa.sh` auf. Das Skript baut mit `python3 ios/bundle_web.py` das iOS-Bundle (siehe unten), bettet `ios/VenoraTuning/bridge.js` per `python3 ios/gen_bridge.py` als ObjC-String ein, lädt einmalig das iPhoneOS-SDK 16.5 von `theos/sdks`, kompiliert die Objective-C-Quellen mit `clang` für `arm64-apple-ios15.0`, linkt unsigniert mit `ld64.lld`, packt `Payload/VenoraTuning.app` zur IPA und veröffentlicht sie im Release `ios-latest`. Danach baut `python3 ios/make_site.py --ipa ios/build/VenoraTuning.ipa --out site` die Seite: `docs/` + IPA + frisch erzeugte `altstore.json`; das Pages-Artefakt wird über `actions/deploy-pages` unter https://julianbauer623-droid.github.io/venoratuning/ veröffentlicht (Job `deploy-pages`).
+- **Automatisch:** Jeder Push auf `main` mit Änderungen an `ios/**`, `docs/**`, `index.html`, `css/**`, `js/**` oder `assets/**` startet `.github/workflows/build-ipa.yml` (GitHub → Actions → „VenoraTuning iOS IPA“ → auch manuell per *Run workflow*). Der Workflow läuft auf `ubuntu-latest`, installiert bei Bedarf `clang`/`lld`/`zip` und ruft `bash ios/build_ipa.sh` auf. Das Skript baut mit `python3 ios/bundle_web.py` das iOS-Bundle (siehe unten), bettet `ios/VenoraTuning/bridge.js` per `python3 ios/gen_bridge.py` als ObjC-String ein, lädt einmalig das iPhoneOS-SDK 16.5 von `theos/sdks`, kompiliert die Objective-C-Quellen mit `clang` für `arm64-apple-ios15.0`, linkt unsigniert mit `ld64.lld`, packt `Payload/VenoraTuning.app` zur IPA und veröffentlicht sie im Release `ios-latest`. Danach baut `python3 ios/make_site.py` die Seite zweimal: für GitHub Pages (`site/`, Basis-URL `https://julianbauer623-droid.github.io/venoratuning`) und für den Windows-Server (`site-server/`, Basis-URL `https://venoratuning.duckdns.org/ios`). Beide enthalten `docs/` + IPA + frisch erzeugte `altstore.json`; `site/` wird über `actions/deploy-pages` veröffentlicht (Job `deploy-pages`), `site-server/` landet als `VenoraTuning-site-server.zip` im Release.
 - **Nur Website aktualisieren (optional, manuell):** `.github/workflows/deploy-pages.yml` per *Run workflow* starten – lädt die aktuelle IPA aus dem Release `ios-latest` und baut daraus die Seite neu (ohne IPA-Build). Automatisch läuft die Website immer im Build-Workflow mit, damit es keine parallelen Pages-Deployments gibt.
 - **Wichtig – ES-Module unter `file://`:** WKWebView führt bei `loadFileURL(...)` keine `<script type="module">`-Dateien aus (die Seite bliebe leer). `ios/bundle_web.py` zieht deshalb `crypto.js`, `protocol.js`, `ninebot.js`, `tuning.js` und `app.js` zu einer klassischen Datei `ios/web/js/app.bundle.js` zusammen (eine IIFE, `'use strict'`; kollidierende Top-Level-Namen wie `sleep`/`hex2` werden in späteren Dateien automatisch umbenannt) und verweist in `ios/web/index.html` auf dieses Bundle. `tests/ios-bundle-test.mjs` lädt `ios/web/index.html` in Headless-Chrome per `file://` und prüft Verbindung + Sport 32 über das Bundle.
 - **Lokal bauen (Linux/WSL):** Voraussetzungen: `bash`, `python3`, `clang`, `ld64.lld` (Paket `lld`), `curl`, `tar`, `xz`, `zip`. Dann einfach `bash ios/build_ipa.sh` – das SDK wird automatisch nach `${RUNNER_TEMP:-/tmp}/venora-ios-sdk` geladen, die fertige IPA liegt unter `ios/build/VenoraTuning.ipa`. Auf macOS ist der GitHub-Actions-Workflow der einfachere Weg.
 - **Aufbau:** `ios/VenoraTuning/VenoraTuningApp.m` (UIKit-Einstieg), `WebView.m` (WKWebView, lädt `web/index.html` aus dem Bundle, öffnet externe Links in Safari), `BluetoothBridge.h/.m` (CoreBluetooth: Suche, GATT, Read/Write/Notify, Trennung), `bridge.js` (stellt der Web-App `window.__VENORA_BLUETOOTH__` bereit und öffnet eine eigene Geräteauswahl; wird per `WKScriptMessageHandlerWithReply` „venoraBLE“ mit der ObjC-Brücke verbunden), `ios/bundle_web.py` (baut `ios/web/`), `AppIcon60x60@2x.png`/`@3x.png` (App-Icon), `Info.plist`. `ios/web/` wird erzeugt und ist deshalb nicht im Git; `GeneratedBridgeScript.h/.m` werden erzeugt und mit eingecheckt (CI prüft die Synchronität).
+
+### Windows-Server (DuckDNS) aktualisieren
+
+Der bestehende Server (`91.212.121.105`, XAMPP-Apache, `C:\venoratuning\public`) wird per **Remotedesktop (RDP)** gewartet; auf diesem PC ist die RDP-Verbindung bereits gespeichert (`mstsc` → `91.212.121.105` → Anmeldedaten aus Windows). Die Website unter `https://venoratuning.duckdns.org` wird **nicht** automatisch von GitHub aktualisiert – dorthin müssen die Dateien einmal kopiert werden.
+
+**Variante A – nur aktualisieren (ohne Admin, ca. 2 Minuten):**
+
+1. Auf dem PC herunterladen:
+   - Server-Paket: https://github.com/julianbauer623-droid/venoratuning/releases/download/ios-latest/VenoraTuning-site-server.zip
+   - Aktuelle App-Dateien aus dem Repository (auf dem PC liegt der Ordner `C:\Users\User\Desktop\venoratuning` bereits): `index.html`, `offline.html`, `sw.js`, `manifest.webmanifest`, `css\`, `js\`, `assets\`
+2. Per RDP auf dem Server anmelden und die Dateien dorthin kopieren (z. B. Laufwerkfreigabe in `mstsc` → **Lokale Ressourcen → Weitere → Laufwerke**, dann erscheint der PC als `\\tsclient\C`).
+3. Auf dem Server in PowerShell (kein Admin nötig):
+   ```powershell
+   $pub = 'C:\venoratuning\public'
+   # 1) Installations-Website nach C:\venoratuning\public\ios entpacken
+   New-Item -ItemType Directory -Force "$pub\ios" | Out-Null
+   Expand-Archive -LiteralPath '\\tsclient\C\Users\User\Downloads\VenoraTuning-site-server.zip' -DestinationPath "$pub\ios" -Force
+   # 2) Web-App aktualisieren
+   $src = '\\tsclient\C\Users\User\Desktop\venoratuning'
+   Copy-Item "$src\index.html","$src\offline.html","$src\sw.js","$src\manifest.webmanifest" $pub -Force
+   foreach ($d in 'css','js','assets') { Copy-Item "$src\$d" $pub -Recurse -Force }
+   Get-ChildItem "$pub\ios" | Select-Object Name,Length
+   ```
+4. Prüfen: `https://venoratuning.duckdns.org/ios/` und `https://venoratuning.duckdns.org/ios/altstore.json` aufrufen. Falls Apache die neuen Dateien nicht zeigt: Apache-Dienst im Dienstemanager (`services.msc` → `Apache2.4`) neu starten.
+
+**Variante B – komplettes Setup-Skript (als Administrator, richtet auch Apache neu ein):**
+
+Wenn das Projekt auf dem Server liegt (oder per `git clone https://github.com/julianbauer623-droid/venoratuning.git` dorthin geholt wurde):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\deploy\setup-windows.ps1
+```
+
+Das Skript kopiert die Web-App nach `C:\venoratuning\public`, lädt automatisch `VenoraTuning-site-server.zip` aus dem Release `ios-latest` und entpackt es nach `C:\venoratuning\public\ios`, schreibt die Apache-Konfiguration (`venora-https.conf`, CSP `default-src 'self'` erlaubt `/ios` automatisch mit), prüft `httpd -t`, startet Apache neu und testet `/healthz`. Liegt die ZIP schon lokal: `-SiteZip 'C:\Pfad\VenoraTuning-site-server.zip'` anhängen. Hinweis: Das Skript ersetzt `C:\venoratuning\public` komplett – der Ordner `ios` wird dabei neu aus dem Release-Paket befüllt.
+
+**Aktualisierung in Kurzform:** Immer wenn du auf dem PC `git push` machst und der GitHub-Actions-Build grün ist, sind GitHub Pages **und** das Server-Paket im Release aktuell. Für den DuckDNS-Server die ZIP herunterladen, nach `C:\venoratuning\public\ios` entpacken und die App-Dateien aktualisieren (Variante A) – oder Variante B auf dem Server ausführen.
 
 **Grenzen:** Die IPA ist unsigniert und nur für dein eigenes Gerät gedacht (kein App Store, kein TestFlight). Kostenlose Apple-IDs laufen nach 7 Tagen ab, wenn AltServer nicht erneuert. Die App nutzt dieselbe Protokoll- und Krypto-Schicht wie die Web-Version – es gelten dieselben technischen und rechtlichen Hinweise (nur Privatgelände; ABE/Versicherungsschutz). Der Unterschied zur Web-Version ist die Bluetooth-Anbindung: CoreBluetooth liefert GATT-Dienste, Namen und Benachrichtigungen zuverlässiger als Bluefy, und die App braucht weder HTTPS noch Server.
 
@@ -310,7 +347,8 @@ tests/site-tests.mjs        Installations-Website: altstore.json, Deep-Links, IP
 tests/e2e.mjs               Browser-E2E (Headless Chrome + CDP, echte UI + Mock-Roller)
 ios/                        native iOS-App (Objective-C: WKWebView + CoreBluetooth), App-Icon, build_ipa.sh,
                             bundle_web.py, gen_bridge.py, make_site.py (docs/ + IPA → site/ + altstore.json)
-docs/                       Installations-Website für GitHub Pages (index.html, style.css, app.js, Icons, header.png)
+docs/                       Installations-Website (index.html mit URL-Platzhaltern, style.css, app.js, Icons, header.png)
+deploy/setup-windows.ps1    Windows/XAMPP-Server: Web-App + /ios-Website (aus Release-ZIP) + Apache-Konfiguration
 .github/workflows/build-ipa.yml  baut die IPA auf Ubuntu (clang + iPhoneOS-SDK), veröffentlicht Release ios-latest und GitHub Pages
 .github/workflows/deploy-pages.yml  veröffentlicht nur die Website neu (IPA aus Release ios-latest)
 tests/mock-ble-runtime.js   Web-Bluetooth-Mock (nur Tests, wird nie ausgeliefert)

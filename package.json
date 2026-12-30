@@ -1,7 +1,7 @@
 {
   "name": "venoratuning",
-  "version": "1.0.0",
-  "description": "VenoraTuning – Web Bluetooth E3 / E3 Pro Unlock & 32 km/h Sport Tuning für Bluefy (iOS)",
+  "version": "1.2.0",
+  "description": "VenoraTuning – E3 / E3 Pro Unlock & 32 km/h Sport Tuning für Bluefy/Web Bluetooth und native iOS-App (CoreBluetooth)",
   "type": "module",
   "private": true,
   "scripts": {

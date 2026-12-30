@@ -7,6 +7,8 @@
   <meta name="theme-color" content="#05070b" />
   <meta name="description" content="VenoraTuning für Segway-Ninebot E3 / E3 Pro als native iOS-App: direkt in AltStore öffnen, Quell-URL hinzufügen oder die IPA herunterladen." />
   <title>VenoraTuning für iPhone installieren – AltStore, IPA &amp; Quell-URL</title>
+  <!-- Platzhalter __SOURCE_URL__, __SOURCE_URL_ENC__, __IPA_URL_ENC__ werden von ios/make_site.py
+       durch die tatsächliche Basis-URL ersetzt (GitHub Pages oder https://venoratuning.duckdns.org/ios). -->
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="stylesheet" href="style.css" />
@@ -39,12 +41,12 @@
 
         <div class="actions">
           <a id="openAltStore" class="btn btn-primary" data-altstore
-             href="altstore-classic://source?url=https%3A%2F%2Fjulianbauer623-droid.github.io%2Fvenoratuning%2Faltstore.json">
+             href="altstore-classic://source?url=__SOURCE_URL_ENC__">
             <span class="btn-title">In AltStore öffnen</span>
             <span class="btn-sub">Quelle hinzufügen – App erscheint in AltStore</span>
           </a>
           <a id="installDirect" class="btn btn-secondary" data-altstore
-             href="altstore-classic://install?url=https%3A%2F%2Fjulianbauer623-droid.github.io%2Fvenoratuning%2FVenoraTuning.ipa">
+             href="altstore-classic://install?url=__IPA_URL_ENC__">
             <span class="btn-title">IPA direkt in AltStore installieren</span>
             <span class="btn-sub">ohne Quelle – lädt die IPA und startet die Installation</span>
           </a>
@@ -123,9 +125,9 @@
         installieren. Updates werden automatisch angeboten, sobald eine neue Version veröffentlicht wird.
       </p>
       <div class="copy-row">
-        <code id="sourceUrl">https://julianbauer623-droid.github.io/venoratuning/altstore.json</code>
+        <code id="sourceUrl">__SOURCE_URL__</code>
         <button type="button" class="btn btn-small btn-secondary"
-                data-copy="https://julianbauer623-droid.github.io/venoratuning/altstore.json">Kopieren</button>
+                data-copy="__SOURCE_URL__">Kopieren</button>
       </div>
       <p class="fine">
         Die Quell-URL muss auf <code>altstore.json</code> enden – nicht die Adresse dieser Seite eingeben.
@@ -168,7 +170,7 @@
             einrichten, danach genügt diese Quelle oder die IPA:</p>
           <div class="actions actions-compact">
             <a class="btn btn-secondary" data-altstore
-               href="sidestore://source?url=https%3A%2F%2Fjulianbauer623-droid.github.io%2Fvenoratuning%2Faltstore.json">
+               href="sidestore://source?url=__SOURCE_URL_ENC__">
               <span class="btn-title">In SideStore öffnen</span>
               <span class="btn-sub">Quelle hinzufügen</span>
             </a>

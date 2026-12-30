@@ -23,7 +23,8 @@ param(
   [string]$Target = 'C:\venoratuning\public',
   [string]$Apache = 'C:\xampp\apache',
   [string]$Service = 'Apache2.4',
-  [string]$MdEmail = ''
+  [string]$MdEmail = '',
+  [string]$SiteZip = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -105,6 +106,45 @@ try {
     if (-not (Test-Path $p)) { throw "Ordner fehlt: $p" }
     Copy-Item -LiteralPath $p -Destination $Target -Recurse -Force
   }
+
+  # --- 1b. Installations-Website unter /ios (AltStore-Quelle, Deep-Links, IPA-Download) ----
+  # Quelle: -SiteZip <pfad>, lokaler Ordner ios-site/ im Projekt oder automatischer Download
+  # des Release-Pakets "VenoraTuning-site-server.zip" von GitHub.
+  $siteTarget = Join-Path $Target 'ios'
+  $siteReady = $false
+  if (-not $SiteZip) {
+    $localSite = Join-Path $src 'ios-site'
+    if (Test-Path (Join-Path $localSite 'index.html')) {
+      New-Item -ItemType Directory -Force $siteTarget | Out-Null
+      Copy-Item -Path (Join-Path $localSite '*') -Destination $siteTarget -Recurse -Force
+      $siteReady = $true
+    }
+  } elseif (Test-Path $SiteZip) {
+    Expand-Archive -LiteralPath $SiteZip -DestinationPath $siteTarget -Force
+    $siteReady = $true
+  } else {
+    throw "Site-Paket nicht gefunden: $SiteZip"
+  }
+  if (-not $siteReady) {
+    $siteUrl = 'https://github.com/julianbauer623-droid/venoratuning/releases/download/ios-latest/VenoraTuning-site-server.zip'
+    $siteZipPath = Join-Path $env:TEMP 'VenoraTuning-site-server.zip'
+    Write-Step "Installations-Website-Paket herunterladen: $siteUrl"
+    try {
+      [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+      $ProgressPreference = 'SilentlyContinue'
+      Invoke-WebRequest -Uri $siteUrl -OutFile $siteZipPath -UseBasicParsing
+    } catch {
+      throw "Download des Website-Pakets fehlgeschlagen ($($_.Exception.Message)). Alternativ die ZIP manuell von der Release-Seite laden und mit -SiteZip <pfad> angeben."
+    }
+    Expand-Archive -LiteralPath $siteZipPath -DestinationPath $siteTarget -Force
+  }
+  foreach ($need in 'index.html', 'altstore.json', 'VenoraTuning.ipa', 'app.js', 'style.css') {
+    if (-not (Test-Path (Join-Path $siteTarget $need))) {
+      throw "Installations-Website unvollstaendig: $need fehlt in $siteTarget"
+    }
+  }
+  Write-Step "Installations-Website kopiert: $siteTarget (https://$Domain/ios/)"
+
   $version = '1.0.0'
   $pkg = Join-Path $src 'package.json'
   if (Test-Path $pkg) {

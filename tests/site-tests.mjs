@@ -275,6 +275,47 @@ await test('html.escape / Sonderzeichen: Deep-Links sind URL-codiert', () => {
   assert.ok(!/altstore-classic:\/\/[^"]*\?url=https:\/\//.test(html), 'URL-Parameter darf nicht unkodiert sein');
   const encodes = [...html.matchAll(/altstore-classic:\/\/install\?url=([^"]+)/g)].map((m) => m[1]);
   assert.ok(encodes.length >= 1 && encodes.every((e) => e === encodeURIComponent(IPA_URL)));
+  for (const token of ['__SOURCE_URL__', '__SOURCE_URL_ENC__', '__IPA_URL_ENC__']) {
+    assert.ok(!html.includes(token), `Platzhalter ${token} muss ersetzt sein`);
+  }
+});
+
+await test('Server-Variante: --base-url ersetzt alle Links auf venoratuning.duckdns.org/ios', () => {
+  const out2 = path.join(TMP, 'site-server');
+  const base = 'https://venoratuning.duckdns.org/ios';
+  const r = spawnSync(PYTHON, [
+    'ios/make_site.py', '--ipa', ipaPath, '--docs', 'docs', '--out', out2,
+    '--base-url', base, '--date', '2026-12-30T01:02:03Z',
+  ], { cwd: ROOT, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr || r.stdout);
+  const src = JSON.parse(fs.readFileSync(path.join(out2, 'altstore.json'), 'utf8'));
+  assert.equal(src.website, base + '/');
+  assert.equal(src.iconURL, base + '/icon-512.png');
+  assert.equal(src.headerURL, base + '/header.png');
+  const v = src.apps[0].versions[0];
+  assert.equal(v.downloadURL, base + '/VenoraTuning.ipa');
+  assert.equal(v.size, ipaSize);
+  const html = fs.readFileSync(path.join(out2, 'index.html'), 'utf8');
+  const serverSource = base + '/altstore.json';
+  const serverIpa = base + '/VenoraTuning.ipa';
+  assert.ok(html.includes('href="altstore-classic://source?url=' + encodeURIComponent(serverSource) + '"'));
+  assert.ok(html.includes('href="altstore-classic://install?url=' + encodeURIComponent(serverIpa) + '"'));
+  assert.ok(html.includes('href="sidestore://source?url=' + encodeURIComponent(serverSource) + '"'));
+  assert.ok(html.includes('data-copy="' + serverSource + '"'));
+  assert.ok(html.includes('>' + serverSource + '</code>'));
+  assert.ok(!html.includes('julianbauer623-droid.github.io'), 'keine GitHub-Pages-URLs in der Server-Variante');
+  for (const token of ['__SOURCE_URL__', '__SOURCE_URL_ENC__', '__IPA_URL_ENC__']) {
+    assert.ok(!html.includes(token), `Platzhalter ${token} muss ersetzt sein`);
+  }
+});
+
+await test('make_site.py lehnt http:// als Basis-URL ab (AltStore braucht HTTPS)', () => {
+  const r = spawnSync(PYTHON, [
+    'ios/make_site.py', '--ipa', ipaPath, '--docs', 'docs', '--out', path.join(TMP, 'bad'),
+    '--base-url', 'http://venoratuning.duckdns.org/ios',
+  ], { cwd: ROOT, encoding: 'utf8' });
+  assert.notEqual(r.status, 0);
+  assert.ok(r.stderr.includes('https://'));
 });
 
 // ---------------------------------------------------------------------------

@@ -92,33 +92,67 @@ jobs:
           PY
           ls -lh ios/build/VenoraTuning.ipa
 
-      - name: Installations-Website bauen (docs/ + IPA + altstore.json)
+      - name: Installations-Website bauen (GitHub Pages + Windows-Server-Paket)
         id: site
         run: |
           set -euo pipefail
+          DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          # 1) Website für GitHub Pages (Basis-URL = julianbauer623-droid.github.io/venoratuning)
           python3 ios/make_site.py \
             --ipa ios/build/VenoraTuning.ipa \
             --docs docs \
             --out site \
-            --date "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            --date "$DATE"
+          # 2) Dieselbe Website für den Windows-Server (https://venoratuning.duckdns.org/ios/)
+          python3 ios/make_site.py \
+            --ipa ios/build/VenoraTuning.ipa \
+            --docs docs \
+            --out site-server \
+            --base-url "https://venoratuning.duckdns.org/ios" \
+            --date "$DATE"
           SIZE="$(stat -c%s ios/build/VenoraTuning.ipa)"
           echo "ipa_size=$SIZE" >> "$GITHUB_OUTPUT"
           ls -lh site/VenoraTuning.ipa site/altstore.json site/index.html
           python3 - <<'PY'
-          import json, os, zipfile
-          with open('site/altstore.json', encoding='utf-8') as f:
-              src = json.load(f)
-          app = src['apps'][0]
-          ver = app['versions'][0]
-          assert src['name'] == 'VenoraTuning'
-          assert app['bundleIdentifier'] == 'org.venoratuning.app'
-          assert app['appPermissions']['privacy'].get('NSBluetoothAlwaysUsageDescription')
-          assert ver['downloadURL'] == 'https://julianbauer623-droid.github.io/venoratuning/VenoraTuning.ipa'
-          assert ver['size'] == os.path.getsize('site/VenoraTuning.ipa'), 'Groesse in altstore.json passt nicht zur IPA'
-          assert ver['minOSVersion'] == '15.0'
-          with zipfile.ZipFile('site/VenoraTuning.ipa') as z:
-              assert 'Payload/VenoraTuning.app/web/js/app.bundle.js' in z.namelist()
-          print('altstore.json ok:', ver['version'], 'Build', ver['buildVersion'], ver['size'], 'Bytes')
+          import io, json, os, zipfile
+
+          def check(src_dir, base):
+              with open(os.path.join(src_dir, 'altstore.json'), encoding='utf-8') as f:
+                  src = json.load(f)
+              app = src['apps'][0]
+              ver = app['versions'][0]
+              assert src['name'] == 'VenoraTuning'
+              assert app['bundleIdentifier'] == 'org.venoratuning.app'
+              assert app['appPermissions']['privacy'].get('NSBluetoothAlwaysUsageDescription')
+              assert src['website'] == base + '/', (src['website'], base)
+              assert ver['downloadURL'] == base + '/VenoraTuning.ipa', ver['downloadURL']
+              assert ver['size'] == os.path.getsize(os.path.join(src_dir, 'VenoraTuning.ipa')), 'Groesse in altstore.json passt nicht zur IPA'
+              assert ver['minOSVersion'] == '15.0'
+              html = io.open(os.path.join(src_dir, 'index.html'), encoding='utf-8').read()
+              for token in ('__SOURCE_URL__', '__SOURCE_URL_ENC__', '__IPA_URL_ENC__'):
+                  assert token not in html, 'Platzhalter nicht ersetzt: ' + token
+              assert base + '/altstore.json' in html, 'Quell-URL fehlt in index.html'
+              with zipfile.ZipFile(os.path.join(src_dir, 'VenoraTuning.ipa')) as z:
+                  assert 'Payload/VenoraTuning.app/web/js/app.bundle.js' in z.namelist()
+              print('Website ok:', src_dir, '->', base + '/', '| Version', ver['version'], 'Build', ver['buildVersion'], ver['size'], 'Bytes')
+
+          check('site', 'https://julianbauer623-droid.github.io/venoratuning')
+          check('site-server', 'https://venoratuning.duckdns.org/ios')
+
+          # Paket für den Windows-Server: Inhalt direkt nach C:\venoratuning\public\ios entpacken
+          out_zip = 'ios/build/VenoraTuning-site-server.zip'
+          with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as z:
+              for root, dirs, files in os.walk('site-server'):
+                  for name in files:
+                      path = os.path.join(root, name)
+                      z.write(path, os.path.relpath(path, 'site-server').replace(os.sep, '/'))
+          with zipfile.ZipFile(out_zip) as z:
+              names = z.namelist()
+              for need in ('index.html', 'style.css', 'app.js', 'altstore.json', 'VenoraTuning.ipa',
+                           'icon-192.png', 'icon-512.png', 'header.png', 'apple-touch-icon.png'):
+                  assert need in names, 'fehlt im Server-Paket: ' + need
+              assert not any(n.startswith('/') or n.startswith('..') for n in names)
+          print('Server-Paket ok:', out_zip, len(names), 'Einträge,', os.path.getsize(out_zip), 'Bytes')
           PY
 
       - name: Pages-Artefakt hochladen
@@ -126,12 +160,13 @@ jobs:
         with:
           path: site
 
-      - name: IPA als Release "ios-latest" veröffentlichen
+      - name: IPA und Server-Paket als Release "ios-latest" veröffentlichen
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           IPA="ios/build/VenoraTuning.ipa"
+          SITEZIP="ios/build/VenoraTuning-site-server.zip"
           TAG="ios-latest"
           TITLE="VenoraTuning iOS (AltStore / Sideloadly)"
           SITE="https://julianbauer623-droid.github.io/venoratuning/"
@@ -143,17 +178,22 @@ jobs:
           - Quell-URL für AltStore: \`https://julianbauer623-droid.github.io/venoratuning/altstore.json\`
           - IPA direkt: https://github.com/${GITHUB_REPOSITORY}/releases/download/ios-latest/VenoraTuning.ipa
 
+          **Windows-Server (DuckDNS):**
+          - \`VenoraTuning-site-server.zip\` herunterladen und auf dem Server nach \`C:\\venoratuning\\public\\ios\` entpacken (oder \`deploy\\setup-windows.ps1\` erneut ausführen, es lädt das Paket automatisch).
+          - Danach: https://venoratuning.duckdns.org/ios/ · Quelle: https://venoratuning.duckdns.org/ios/altstore.json
+
           **Enthalten:** komplette Web-App als klassisches Skript-Bundle (läuft offline in der WKWebView per \`file://\`, kein Server nötig), native CoreBluetooth-Brücke statt Bluefy, App-Icon. Gebaut mit clang + iPhoneOS-SDK auf Linux (ohne Xcode). Der Quellcode liegt im Repository unter \`ios/\`.
 
           Hinweis: Nutzung nur auf Privatgelände – im öffentlichen Straßenverkehr erlöschen ABE und Versicherungsschutz."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$IPA" --clobber
+            gh release upload "$TAG" "$IPA" "$SITEZIP" --clobber
             gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" "$IPA" --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES" --latest
+            gh release create "$TAG" "$IPA" "$SITEZIP" --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES" --latest
           fi
           echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
           echo "Direkt-Download: https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/VenoraTuning.ipa"
+          echo "Server-Paket: https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/VenoraTuning-site-server.zip"
           echo "Website: ${SITE}"
 
   deploy-pages:

@@ -157,13 +157,28 @@ def main() -> int:
         json.dump(source, f, ensure_ascii=False, indent=2)
         f.write("\n")
 
-    # Website gegen die erzeugte Quelle prüfen: Deep-Links und sichtbare URL müssen passen.
-    index_path = os.path.join(out, "index.html")
-    with io.open(index_path, encoding="utf-8") as f:
-        html = f.read()
+    # Platzhalter in docs/index.html durch die tatsächliche Basis-URL ersetzen
+    # (GitHub Pages oder z. B. https://venoratuning.duckdns.org/ios auf dem eigenen Server).
     from urllib.parse import quote
     source_url = base_url + "/altstore.json"
     ipa_url = base_url + "/VenoraTuning.ipa"
+    index_path = os.path.join(out, "index.html")
+    with io.open(index_path, encoding="utf-8") as f:
+        html = f.read()
+    replacements = {
+        "__SOURCE_URL_ENC__": quote(source_url, safe=""),
+        "__IPA_URL_ENC__": quote(ipa_url, safe=""),
+        "__SOURCE_URL__": source_url,
+    }
+    for token, value in replacements.items():
+        html = html.replace(token, value)
+    leftover = sorted(set(token for token in replacements if token in html))
+    if leftover:
+        fail("Nicht ersetzte Platzhalter in index.html: " + ", ".join(leftover))
+    with io.open(index_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(html)
+
+    # Website gegen die erzeugte Quelle prüfen: Deep-Links und sichtbare URL müssen passen.
     checks = [
         source_url,
         quote(source_url, safe=""),
