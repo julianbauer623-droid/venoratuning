@@ -255,6 +255,8 @@ await test('Website verlinkt IPA, Quelle und Deep-Links korrekt', () => {
   assert.ok(html.includes('altstore-classic://install?url=' + encodeURIComponent(IPA_URL)));
   assert.ok(html.includes('sidestore://source?url=' + encodeURIComponent(SOURCE_URL)));
   assert.ok(html.includes('AltServer could not be found'), 'Hinweis für AltServer-Fehler');
+  assert.ok(html.includes('marketplaceID') && html.includes('AltStore&nbsp;PAL'), 'Hinweis für AltStore-PAL-Fehler');
+  assert.ok(html.includes('Remote AltServer') && html.includes('LocalDevVPN'), 'Hinweis auf Remote-AltServer-Weg ohne PC');
   assert.ok(html.includes('Privatgelände') && html.includes('ABE'), 'Rechtshinweis');
   assert.ok(fs.readFileSync(path.join(OUT, 'VenoraTuning.ipa')).equals(fs.readFileSync(ipaPath)), 'IPA im Pages-Ordner identisch');
 });

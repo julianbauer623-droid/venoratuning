@@ -76,6 +76,23 @@
       </p>
     </section>
 
+    <!-- ============================ WARNUNG ALTSTORE PAL ============================ -->
+    <section class="card notice notice-warn" id="pal" aria-labelledby="palTitle">
+      <h2 id="palTitle">AltStore meldet „missing a marketplaceID“ / „not notarized“?</h2>
+      <p>
+        Dann bist du in <strong>AltStore&nbsp;PAL</strong> (der EU-Marktplatz-Variante). PAL installiert nur von
+        Apple notarisierte Marktplatz-Apps – <strong>keine unsignierten IPAs</strong>. VenoraTuning ist eine
+        selbst gebaute App ohne Apple-Notarisierung.
+      </p>
+      <p>
+        <strong>Lösung:</strong> In AltStore&nbsp;PAL nach <strong>AltStore Classic</strong> suchen und installieren
+        (die Classic-App ist dort notarisiert verfügbar). Danach <strong>AltStore Classic</strong> öffnen und dort
+        die Quelle <code>altstore.json</code> hinzufügen bzw. die IPA installieren. Ohne PC geht es in AltStore
+        Classic&nbsp;2.3+ über <strong>Einstellungen → Remote AltServer</strong> (iOS 17.4+; auf iOS 27 ganz ohne
+        Rechner, sonst einmalig mit PC koppeln; zusätzlich die App <strong>LocalDevVPN</strong> aus dem App Store).
+      </p>
+    </section>
+
     <!-- ============================ SCHRITTE ============================ -->
     <section class="section" aria-labelledby="stepsTitle">
       <h2 id="stepsTitle">So klappt die Installation in AltStore</h2>
@@ -225,6 +242,17 @@
             <strong>My Apps</strong>. Wenn du AltStore PAL (die EU-Variante über einen alternativen App-Marktplatz)
             nutzt, unterstützt sie keine beliebigen unsignierten IPAs. Nutze dann diese Seite mit AltStore Classic,
             SideStore oder Sideloadly.</p>
+        </details>
+        <details class="card">
+          <summary>AltStore sagt „One or more apps … are missing a marketplaceID“ / „not notarized“</summary>
+          <p>Diese Meldung kommt aus <strong>AltStore PAL</strong>, nicht aus AltStore Classic. PAL akzeptiert nur
+            Apps mit Apples Marktplatz-Notarisierung (marketplaceID); VenoraTuning ist eine unsignierte,
+            selbst gebaute IPA ohne Marketplace-ID. Installiere in AltStore PAL die App <strong>AltStore Classic</strong>
+            (dort im Katalog enthalten), öffne sie und füge dort die Quelle
+            <code>https://julianbauer623-droid.github.io/venoratuning/altstore.json</code> hinzu – oder nutze
+            SideStore / Sideloadly. In AltStore Classic 2.3+ lässt sich per <strong>Remote AltServer</strong>
+            (Einstellungen) auch ohne eigenen PC installieren: iOS 17.4+, <strong>LocalDevVPN</strong> aus dem
+            App Store, auf iOS 27 ohne Rechner, sonst einmalig mit einem PC koppeln.</p>
         </details>
         <details class="card">
           <summary>AltStore sagt „AltServer could not be found“</summary>
