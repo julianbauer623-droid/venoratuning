@@ -260,8 +260,10 @@ static NSArray<CBUUID *> *VTParseUUIDs(id input) {
     if (!self.central) return;
     [self.scanResults removeAllObjects];
     self.scanning = YES;
-    NSArray<CBUUID *> *filter = self.scanServices.count > 0 ? self.scanServices : nil;
-    [self.central scanForPeripheralsWithServices:filter options:nil];
+    // Bewusst ohne UUID-Filter: E3 / E3 Pro (Werbename z. B. „KickScooter“) tragen die
+    // 128-Bit-Service-UUIDs (NUS / Ninebot Custom) nicht zuverlässig im Advertisement.
+    // Ein Filter auf diese UUIDs würde den Roller in der iOS-Suche komplett ausblenden.
+    [self.central scanForPeripheralsWithServices:nil options:nil];
     [self finishReply:completion result:@{@"ok": @YES, @"result": @{@"scanning": @YES}}];
 }
 
@@ -385,8 +387,9 @@ static NSArray<CBUUID *> *VTParseUUIDs(id input) {
     [self.discoveredServices removeAllObjects];
     [self.characteristics removeAllObjects];
     peripheral.delegate = self;
-    NSArray<CBUUID *> *filter = self.connectServiceUUIDs.count > 0 ? self.connectServiceUUIDs : nil;
-    [peripheral discoverServices:filter];
+    // Alle Dienste entdecken und die Auswahl der Protokoll-Endpunkte der JS-Schicht überlassen.
+    // So werden auch Roller erkannt, deren Dienst-UUIDs nicht in optionalServices stehen.
+    [peripheral discoverServices:nil];
 }
 
 - (void)centralManager:(CBCentralManager *)central
@@ -500,7 +503,7 @@ static NSArray<CBUUID *> *VTParseUUIDs(id input) {
     NSArray<CBService *> *services = peripheral.services ?: @[];
     [self.discoveredServices setArray:services];
     if (services.count == 0) {
-        [self failConnect:peripheral message:@"Der Roller bietet keinen der erwarteten GATT-Dienste an."];
+        [self failConnect:peripheral message:@"Der Roller bietet keine GATT-Dienste an."];
         return;
     }
     for (CBService *service in services) {

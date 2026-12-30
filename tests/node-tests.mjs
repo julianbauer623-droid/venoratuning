@@ -182,6 +182,44 @@ await test('Einheiten-Erkennung & Umrechnung', () => {
   assert.equal(T.rawToKmh(250, 10), 25);
 });
 
+await test('WebBluetoothLink: getPrimaryServices leer → gezielter getPrimaryService-Fallback (Bluefy/E3)', async () => {
+  const nusService = {
+    uuid: P.UUIDS.NUS_SERVICE,
+    async getCharacteristic() {
+      throw new Error('nicht benötigt');
+    },
+    async getCharacteristics() {
+      return [];
+    },
+  };
+  let individualLookups = 0;
+  const server = {
+    async getPrimaryServices() {
+      return [];
+    },
+    async getPrimaryService(uuid) {
+      individualLookups++;
+      if (String(uuid).toLowerCase() === P.UUIDS.NUS_SERVICE) return nusService;
+      throw new Error('NotFound');
+    },
+  };
+  const device = {
+    name: 'KickScooter',
+    gatt: {
+      connected: false,
+      async connect() {
+        this.connected = true;
+        return server;
+      },
+    },
+    addEventListener() {},
+  };
+  const link = new N.WebBluetoothLink(device);
+  await link.connect();
+  assert.ok(link.services.has(P.UUIDS.NUS_SERVICE), 'NUS muss über Einzelabfrage gefunden werden');
+  assert.ok(individualLookups >= 1, 'Einzelabfrage muss stattgefunden haben');
+});
+
 // ===========================================================================
 // 3) Integration gegen Mock-Roller
 // ===========================================================================
@@ -703,7 +741,7 @@ await test('E3-Fall: GATT-Name nicht lesbar, keine manuelle SN → ehrlicher Feh
   const started = Date.now();
   await assert.rejects(
     () => s.connect(),
-    (e) => /Kein Handshake erfolgreich/.test(e.message) && /GATT-Name \(Seriennummer\) war nicht lesbar/.test(e.message) && /Diagnose & App-Key/.test(e.message)
+    (e) => /Kein Handshake erfolgreich/.test(e.message) && /GATT-Name \(Seriennummer\) war nicht lesbar/.test(e.message) && /Seriennummer & Pairing-Passwort/.test(e.message)
   );
   // Werbename „KickScooter“ darf bei Encryption2 nicht als Schlüssel probiert werden, wenn er generisch ist
   assert.ok(Date.now() - started < 60000, 'Fehlschlag muss zügig erfolgen');

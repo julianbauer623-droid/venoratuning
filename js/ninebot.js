@@ -117,6 +117,18 @@ export class WebBluetoothLink {
     }
     this.services = new Map();
     for (const s of services) this.services.set(String(s.uuid).toLowerCase(), s);
+    // Fallback für Web-Bluetooth-Stacks (v. a. Bluefy/iOS), die ohne Filter nicht alle
+    // Dienste liefern: fehlende Ninebot-/Standard-Dienste gezielt nachfragen.
+    for (const uuid of OPTIONAL_SERVICES) {
+      const key = String(uuid).toLowerCase();
+      if (this.services.has(key)) continue;
+      try {
+        const svc = await this.server.getPrimaryService(uuid);
+        if (svc) this.services.set(key, svc);
+      } catch {
+        // Dienst nicht vorhanden – der nächste Kandidat wird probiert.
+      }
+    }
 
     // 1) Nordic UART (Ninebot: klassisches Protokoll, Encryption2 Gen2 und bei E3/F3 auch Gen3)
     const nus = this.services.get(UUIDS.NUS_SERVICE);
@@ -826,7 +838,7 @@ export class NinebotSession {
       this.log(
         'warn',
         'Der GATT-Name (Seriennummer) war nicht lesbar und der Werbename ist generisch. ' +
-          'Falls der Handshake fehlschlägt: Seriennummer im Bereich „Diagnose & App-Key“ eintragen.'
+          'Falls der Handshake fehlschlägt: Seriennummer im Bereich „Seriennummer & Pairing-Passwort“ eintragen.'
       );
     }
 
@@ -883,7 +895,7 @@ export class NinebotSession {
       '• Der Roller wartet auf eine Pairing-Bestätigung → beim Verbinden den Power-Knopf drücken, sobald das Pairing-Fenster erscheint (bzw. das gespeicherte Pairing-Passwort der Segway-App eintragen).',
     ];
     if (generic && !info.gattName && !this.manualSerial) {
-      hints.push('• Der GATT-Name (Seriennummer) war nicht lesbar → Seriennummer im Bereich „Diagnose & App-Key“ eintragen und erneut verbinden.');
+      hints.push('• Der GATT-Name (Seriennummer) war nicht lesbar → Seriennummer im Bereich „Seriennummer & Pairing-Passwort“ eintragen und erneut verbinden.');
     }
     hints.push(`Details: ${errors.join(' | ')}`);
     throw new NinebotAuthError(hints.join('\n'));
@@ -1336,7 +1348,7 @@ export class NinebotSession {
       const err = new NinebotAuthError(
         alreadyPaired || boundReply
           ? 'Der Roller nimmt kein neues Pairing an: Er ist noch mit einem anderen Gerät (meist der Segway-App) gekoppelt. ' +
-              'Entweder den Roller in der Segway-App entkoppeln (Gerät entfernen) oder das vorhandene Pairing-Passwort (<SERIAL>_decrypt) im Bereich „Diagnose & App-Key“ eintragen und erneut verbinden.'
+              'Entweder den Roller in der Segway-App entkoppeln (Gerät entfernen) oder das vorhandene Pairing-Passwort (<SERIAL>_decrypt) im Bereich „Seriennummer & Pairing-Passwort“ eintragen und erneut verbinden.'
           : 'Pairing nicht bestätigt: Der Power-Knopf wurde nicht gedrückt oder die Zeit ist abgelaufen. ' +
               'Falls der Roller mit der Segway-App gekoppelt ist: dort entkoppeln oder das Pairing-Passwort (<SERIAL>_decrypt) eintragen.'
       );

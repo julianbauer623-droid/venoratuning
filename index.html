@@ -80,7 +80,7 @@
         </button>
 
         <p class="fine" id="connectHint">
-          Bluetooth einschalten, Roller einschalten und die offizielle Segway-App vollständig schließen (BLE kann nur eine Verbindung gleichzeitig halten).
+          Bluetooth an, Roller einschalten, Segway-App komplett schließen (BLE kann nur eine Verbindung gleichzeitig halten). Bei <b>E3 / E3 Pro</b> in der Suche <b>„KickScooter“</b> oder <b>„E3…“</b> wählen. Falls die Verbindung scheitert: 14-stellige Seriennummer unten eintragen und erneut verbinden.
         </p>
         <div id="connectError" class="result is-fail" role="alert" hidden></div>
 
@@ -106,6 +106,21 @@
               <button type="button" id="btnClearPairPwd" class="btn btn-ghost btn-sm">Pairing-Passwort löschen</button>
             </div>
             <div id="connOptsStatus" class="fine">–</div>
+          </div>
+        </details>
+
+        <details class="acc" id="e3Help">
+          <summary>E3 / E3 Pro verbindet nicht?</summary>
+          <div class="acc-body">
+            <ol class="fine-list">
+              <li>Roller wirklich eingeschaltet lassen (nicht nur Standby) und das iPhone nah an den Lenker halten.</li>
+              <li>Segway-App vollständig schließen (aus dem App-Umschalter wischen) – sie hält sonst die einzige BLE-Verbindung.</li>
+              <li>In der Gerätesuche <b>„KickScooter“</b>, <b>„E3…“</b> oder die Seriennummer wählen. Erscheint der Roller nicht, Bluetooth am iPhone einmal aus- und wieder einschalten und neu suchen.</li>
+              <li>Scheitert der Handshake: 14-stellige Seriennummer (Typenschild oder Segway-App → Geräteinformationen) oben eintragen, <b>„Optionen übernehmen“</b> antippen und erneut verbinden. Erscheint das Pairing-Fenster, am Roller den <b>Power-Knopf</b> drücken.</li>
+            </ol>
+            <p class="fine">
+              In Bluefy muss die Seite über <code>https://</code> geladen sein. Die native iOS-App sucht ohne UUID-Filter und findet E3 / E3 Pro deshalb auch dann, wenn der Roller seine Service-UUIDs nicht im Advertisement sendet.
+            </p>
           </div>
         </details>
 

@@ -347,6 +347,16 @@
     scan.devices.forEach(function (d) {
       devices.push(d);
     });
+    // Roller-Namen zuerst, danach stärkstes Signal (RSSI) – iOS listet sonst alle BLE-Geräte.
+    var scooterRe = /(kick|ninebot|segway|^E3|^NB|^S1D|^1T)/i;
+    devices.sort(function (a, b) {
+      var va = scooterRe.test(a.name || '') ? 0 : 1;
+      var vb = scooterRe.test(b.name || '') ? 0 : 1;
+      if (va !== vb) return va - vb;
+      var ra = typeof a.rssi === 'number' ? a.rssi : -999;
+      var rb = typeof b.rssi === 'number' ? b.rssi : -999;
+      return rb - ra;
+    });
     var sig = devices
       .map(function (d) {
         return d.id + ':' + d.name;
@@ -362,7 +372,7 @@
       );
       return;
     }
-    scan.subEl.textContent = 'Tippe auf deinen Roller (bei neueren Modellen heißt er „KickScooter“).';
+    scan.subEl.textContent = 'Tippe auf deinen Roller (bei E3 / E3 Pro heißt er oft „KickScooter“ oder „E3…“).';
     devices.forEach(function (d) {
       var row = el(
         'button',
