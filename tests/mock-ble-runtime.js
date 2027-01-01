@@ -141,6 +141,9 @@ function installVenoraMock(options) {
     v2Booted: false,
   };
 
+  // Startwerte passend zur Seriennummer/Region setzen (DE 20, EU 25, US 32 km/h).
+  applyRegionFromSerial();
+
   const listeners = {};
   const on = (type, fn) => {
     const l = (listeners[type] = listeners[type] || []);
@@ -209,7 +212,8 @@ function installVenoraMock(options) {
   function applyRegionFromSerial() {
     const prefix = state.serial.slice(0, 4);
     let v = null;
-    if (prefix === '1TEU' || prefix === '1TEA') v = 320;
+    // Community-bestätigte US-Präfixe: 1TEK (E3), 1TEF (E3 Pro); alte Testpräfixe bleiben kompatibel.
+    if (prefix === '1TEK' || prefix === '1TEF' || prefix === '1TEU' || prefix === '1TEA') v = 320;
     else if (prefix === '1TEB' || prefix === '1TEG') v = 250;
     else if (prefix === '1TEC' || prefix === '1TEH') v = 200;
     if (v != null) {

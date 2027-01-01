@@ -951,7 +951,14 @@ async function handleSport32({ force = false } = {}) {
     }
 
     const last = res.steps[res.steps.length - 1];
-    if (res.success) {
+    if (res.success && res.viaRegion) {
+      setFinalResult(
+        true,
+        '32 km/h über US-Region aktiv',
+        `Seriennummer ${res.serial} = US-Region ✓ · Sport-Modus bestätigt (0x75 = 2) ✓. Die Geschwindigkeitsregister (0x64 = ${res.readback.sGear ?? '–'}, 0x6F = ${res.readback.gearSR ?? '–'}, 0x94 = ${res.readback.maxSpeed94 ?? '–'}) sind auf dem E3 schreibgeschützt und wurden nicht verändert – 32 km/h kommen aus der US-Region/Firmware. Die reale Endgeschwindigkeit zeigt sich bei einer Fahrt.`
+      );
+      toast('US-Region aktiv – 32 km/h im Sport-Modus freigegeben.', 'ok', 5000);
+    } else if (res.success) {
       setFinalResult(
         true,
         '32 km/h im Sport-Modus gesetzt & bestätigt',
@@ -965,8 +972,12 @@ async function handleSport32({ force = false } = {}) {
       box.innerHTML = `<strong>Erfolg NICHT bestätigt (ohne Sport-Modus)</strong><span>${esc(last ? last.detail : 'Mindestens ein Register wurde nicht wie gewünscht bestätigt.')}</span>`;
       toast('Nicht vollständig bestätigt – Details siehe Schritte.', 'err', 4500);
     } else {
-      setFinalResult(false, '32 km/h nicht vollständig bestätigt', last ? last.detail : 'Mindestens ein Register wurde nicht wie gewünscht bestätigt.');
-      toast('Nicht bestätigt – Details siehe Schritte.', 'err', 4500);
+      setFinalResult(
+        false,
+        res.viaRegion ? 'Sport-Modus nicht aktiv' : '32 km/h per BLE nicht möglich (E3 schreibgeschützt)',
+        last ? last.detail : 'Mindestens ein Register wurde nicht wie gewünscht bestätigt.'
+      );
+      toast('Nicht bestätigt – Details und Ursache siehe Schritte.', 'err', 5000);
     }
   } catch (e) {
     log('error', `Sport-32-Fehler: ${e.message}`);

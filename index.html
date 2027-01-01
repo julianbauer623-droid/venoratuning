@@ -223,17 +223,17 @@
           </button>
           <button type="button" id="btnSport32" class="btn btn-primary">
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            Sport · 32 km/h einstellen
+            Sport · 32 km/h prüfen
           </button>
         </div>
 
         <!-- Sport-Modus Hilfe, falls 0x75 nicht 2 ist -->
         <div id="sportModeHelp" class="callout callout-warn" hidden>
           <strong>Sport-Modus am Roller wählen</strong>
-          <p>Der E3 erlaubt das Umschalten des Fahrmodus nicht per App (Register 0x75 ist nur lesbar). Drücke am eingeschalteten Roller den <b>Power-Knopf zweimal kurz hintereinander</b>, bis im Display <b>S</b> leuchtet. Danach hier erneut prüfen.</p>
+          <p>Der E3 erlaubt das Umschalten des Fahrmodus nicht per App (Register 0x75 ist nur lesbar). Drücke am eingeschalteten Roller den <b>Power-Knopf zweimal kurz hintereinander</b>, bis im Display <b>S</b> leuchtet. Danach hier erneut prüfen. Die 32 km/h kommen aus der <b>US-Region der Seriennummer</b> (E3: <code>1TEK…</code>, E3 Pro: <code>1TEF…</code>); die BLE-Geschwindigkeitsregister sind auf dem E3 schreibgeschützt.</p>
           <div class="callout-actions">
-            <button type="button" id="btnSportRecheck" class="btn btn-primary btn-sm">Erneut prüfen &amp; einstellen</button>
-            <button type="button" id="btnSportForce" class="btn btn-ghost btn-sm">Ohne Sport-Modus schreiben</button>
+            <button type="button" id="btnSportRecheck" class="btn btn-primary btn-sm">Erneut prüfen</button>
+            <button type="button" id="btnSportForce" class="btn btn-ghost btn-sm">Ohne Sport-Modus versuchen</button>
           </div>
         </div>
 
@@ -248,7 +248,7 @@
         </div>
 
         <p class="fine">
-          Die Region (EU 25 km/h, DE 20 km/h, US 32 km/h) ist in der Firmware/VCU über die ersten vier Zeichen der 14-stelligen Seriennummer verankert. Ein Regionstest ändert nur die Zeichen 1–4; die individuellen Zeichen 5–14 bleiben erhalten. Stock-Firmware lehnt das Schreiben häufig ab – das Tool zeigt dir das Ergebnis ehrlich per Readback.
+          Die Region (EU 25 km/h, DE 20 km/h, US 32 km/h) ist in der Firmware/VCU über die ersten vier Zeichen der 14-stelligen Seriennummer verankert: E3 <code>1TEB</code> EU / <code>1TEC</code> DE / <code>1TEK</code> US, E3 Pro <code>1TEG</code> EU / <code>1TEH</code> DE / <code>1TEF</code> US. Ein Regionstest ändert nur die Zeichen 1–4; die individuellen Zeichen 5–14 bleiben erhalten. Stock-Firmware lehnt das Schreiben per BLE ab – für echte 32 km/h muss die US-Seriennummer per ST-Link (z. B. TorqueFlasher) geschrieben werden; danach „Sport · 32 km/h prüfen“ ausführen.
         </p>
 
         <div class="sn-current">
@@ -266,7 +266,7 @@
           </label>
           <label class="field" id="snCustomWrap" hidden>
             <span>Eigenes Präfix (4 Zeichen, A–Z / 0–9)</span>
-            <input id="snCustomPrefix" type="text" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="z. B. 1TEU" />
+            <input id="snCustomPrefix" type="text" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="z. B. 1TEK" />
           </label>
         </div>
 

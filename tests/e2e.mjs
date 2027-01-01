@@ -516,8 +516,8 @@ async function main() {
   // ---- SN-Regionstest: Stock-Firmware lehnt ab ----
   await scrollTo('#snCard');
   await ev(`(() => { const sel = document.querySelector('#snTargetPreset'); sel.value = 'US'; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await waitFor(`document.querySelector('#snPreview').textContent.trim() === '1TEU2612A00123'`, { timeout: 5000, label: 'SN-Vorschau' });
-  ok((await text('#snPrefixHint')).includes('US-Regionstest'), 'Präfix-Hinweis');
+  await waitFor(`document.querySelector('#snPreview').textContent.trim() === '1TEK2612A00123'`, { timeout: 5000, label: 'SN-Vorschau' });
+  ok((await text('#snPrefixHint')).includes('US-Variante'), 'Präfix-Hinweis');
   eq(await isHidden('#snCustomWrap'), true, 'eigenes Präfixfeld verborgen');
   // Eigenes Präfix kurz prüfen
   await ev(`(() => { const sel = document.querySelector('#snTargetPreset'); sel.value = 'CUSTOM'; sel.dispatchEvent(new Event('change', { bubbles: true })); const inp = document.querySelector('#snCustomPrefix'); inp.value = '1tez'; inp.dispatchEvent(new Event('input', { bubbles: true })); })()`);
@@ -525,11 +525,11 @@ async function main() {
   eq(await ev(`document.querySelector('#snCustomPrefix').value`), '1TEZ', 'Präfix wird bereinigt (Großbuchstaben)');
   eq(await text('#snPreview'), '1TEZ2612A00123', 'Vorschau eigenes Präfix');
   await ev(`(() => { const sel = document.querySelector('#snTargetPreset'); sel.value = 'US'; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await waitFor(`document.querySelector('#snPreview').textContent.trim() === '1TEU2612A00123'`, { timeout: 5000, label: 'SN-Vorschau US' });
+  await waitFor(`document.querySelector('#snPreview').textContent.trim() === '1TEK2612A00123'`, { timeout: 5000, label: 'SN-Vorschau US' });
   eq(await ev(`document.querySelector('#btnSnWrite').disabled`), false, 'SN-Schreiben-Button aktiv');
   await click('#btnSnWrite');
   await waitFor(`!document.querySelector('#confirmModal').hidden`, { timeout: 4000, label: 'Bestätigungsdialog' });
-  ok((await text('#confirmBody')).includes('1TEB2612A00123') && (await text('#confirmBody')).includes('1TEU2612A00123'), 'Dialog zeigt Alt/Neu');
+  ok((await text('#confirmBody')).includes('1TEB2612A00123') && (await text('#confirmBody')).includes('1TEK2612A00123'), 'Dialog zeigt Alt/Neu');
   await sleep(200);
   await shot('08-sn-confirm.png');
   await click('#confirmOk');
@@ -588,25 +588,35 @@ async function main() {
 
   await scrollTo('#snCard');
   await ev(`(() => { const sel = document.querySelector('#snTargetPreset'); sel.value = 'US'; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await waitFor(`document.querySelector('#snPreview').textContent.trim() === '1TEU2612A00123'`, { timeout: 5000, label: 'SN-Vorschau US' });
+  await waitFor(`document.querySelector('#snPreview').textContent.trim() === '1TEK2612A00123'`, { timeout: 5000, label: 'SN-Vorschau US' });
   await click('#btnSnWrite');
   await waitFor(`!document.querySelector('#confirmModal').hidden`, { timeout: 4000, label: 'Bestätigungsdialog' });
   await click('#confirmOk');
   await waitFor(`document.querySelector('#snResult').classList.contains('is-ok')`, { timeout: 45000, label: 'SN akzeptiert' });
   ok((await text('#snResult')).includes('Seriennummer geändert'), 'Erfolgstext SN');
-  await waitFor(`document.querySelector('#snCurrent').textContent.trim() === '1TEU2612A00123'`, { timeout: 15000, label: 'SN-Anzeige aktualisiert' });
-  eq(await text('#snRegion'), 'US-Test (1TEU · Ziel 32 km/h)', 'Region US');
+  await waitFor(`document.querySelector('#snCurrent').textContent.trim() === '1TEK2612A00123'`, { timeout: 15000, label: 'SN-Anzeige aktualisiert' });
+  eq(await text('#snRegion'), 'US (1TEK · 32 km/h)', 'Region US');
   eq(await isHidden('#btnSnRestore'), false, 'Restore-Button sichtbar');
   await waitFor(`document.querySelector('#btnSnRestore').disabled === false && document.querySelector('#btnSnWrite').disabled === true`, { timeout: 20000, label: 'Buttons nach SN-Schreiben aktualisiert' });
   s = await snap();
-  eq(s.serial, '1TEU2612A00123', 'Mock-SN geändert');
-  eq(s.gattName, '1TEU2612A00123', 'GATT-Name geändert');
+  eq(s.serial, '1TEK2612A00123', 'Mock-SN geändert');
+  eq(s.gattName, '1TEK2612A00123', 'GATT-Name geändert');
   eq(s.regs[0x64], 320, 'Simulant: 0x64 = 320 nach US-SN');
   eq(s.stats.snAccepted, 1, 'genau ein akzeptierter Schreibvorgang');
   await waitFor(`document.querySelector('#tSLimit').textContent.trim() === '32 km/h'`, { timeout: 15000, label: 'Kachel nach SN-Übernahme 32 km/h' });
   await scrollTo('#snCard');
   await sleep(250);
   await shot('11-sn-accepted.png');
+
+  // Sport 32 mit US-Region (1TEK): wird als Region-Freigabe ohne BLE-Schreibzugriff bestätigt
+  await ev(`window.__VENORA_MOCK__.pressSportMode()`);
+  await scrollTo('#actionsCard');
+  await click('#btnSport32');
+  await waitFor(`document.querySelector('#actionResult').classList.contains('is-ok')`, { timeout: 25000, label: 'Sport 32 via US-Region' });
+  ok((await text('#actionResult')).includes('32 km/h über US-Region aktiv'), 'Erfolgstext US-Region');
+  ok((await text('#actionResult')).includes('schreibgeschützt'), 'Hinweis auf schreibgeschützte Register');
+  await sleep(200);
+  await shot('11b-sn-us-sport32.png');
 
   // Original wiederherstellen
   await click('#btnSnRestore');

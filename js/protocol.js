@@ -621,8 +621,9 @@ export function randomAppKey() {
 
 /**
  * E3-Präfixe (14-stellige SN):
- * - E3:     1TEB = EU (25 km/h), 1TEC = DE (20 km/h) [COC-belegt]
- * - E3 Pro: 1TEG = EU (25 km/h), 1TEH = DE (20 km/h) [COC/DOC-belegt]
+ * - E3:     1TEB = EU (25 km/h), 1TEC = DE (20 km/h), 1TEK = US (32 km/h) [COC + TorqueFlasher]
+ * - E3 Pro: 1TEG = EU (25 km/h), 1TEH = DE (20 km/h), 1TEF = US (32 km/h) [COC/DOC + TorqueFlasher]
+ * Die US-Präfixe 1TEK (E3) / 1TEF (E3 Pro) sind community-bestätigt (TorqueFlasher E3-Tool).
  * Die Stellen 5..14 (Individuum) werden beim Regionstest immer beibehalten.
  */
 export const REGION_PRESETS = {
@@ -631,9 +632,7 @@ export const REGION_PRESETS = {
     variants: [
       { code: 'EU', prefix: '1TEB', name: 'EU (1TEB · 25 km/h)', note: 'Europäische Variante' },
       { code: 'DE', prefix: '1TEC', name: 'DE (1TEC · 20 km/h)', note: 'Deutsche Variante (ABE 20 km/h)' },
-      { code: 'US', prefix: '1TEU', name: 'US-Test (1TEU · Ziel 32 km/h)', note: 'US-Regionstest (4. Stelle U) – Funktion firmwareabhängig' },
-      { code: 'GLOBAL', prefix: '1TEA', name: 'Global-Test (1TEA · Ziel 32 km/h)', note: 'Internationale Variante – Funktion firmwareabhängig' },
-      { code: 'CUSTOM_D', prefix: '1TED', name: 'Custom-Test (1TED)', note: 'Alternatives Regionszeichen D' },
+      { code: 'US', prefix: '1TEK', name: 'US (1TEK · 32 km/h)', note: 'US-Variante (4. Stelle K) – 32 km/h nach Neustart' },
     ],
   },
   'E3-PRO': {
@@ -641,9 +640,7 @@ export const REGION_PRESETS = {
     variants: [
       { code: 'EU', prefix: '1TEG', name: 'EU (1TEG · 25 km/h)', note: 'Europäische Variante' },
       { code: 'DE', prefix: '1TEH', name: 'DE (1TEH · 20 km/h)', note: 'Deutsche Variante (ABE 20 km/h)' },
-      { code: 'US', prefix: '1TEU', name: 'US-Test (1TEU · Ziel 32 km/h)', note: 'US-Regionstest (4. Stelle U) – Funktion firmwareabhängig' },
-      { code: 'GLOBAL', prefix: '1TEA', name: 'Global-Test (1TEA · Ziel 32 km/h)', note: 'Internationale Variante – Funktion firmwareabhängig' },
-      { code: 'CUSTOM_F', prefix: '1TEF', name: 'Custom-Test (1TEF)', note: 'Alternatives Regionszeichen F' },
+      { code: 'US', prefix: '1TEF', name: 'US (1TEF · 32 km/h)', note: 'US-Variante (4. Stelle F) – 32 km/h nach Neustart' },
     ],
   },
 };

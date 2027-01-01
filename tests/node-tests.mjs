@@ -154,6 +154,17 @@ await test('Seriennummern-Präfixe & Regionen', () => {
   assert.equal(T.isValidSerial('1TEB2612A0012-'), false);
   assert.ok(P.REGION_PRESETS.E3.variants.some((v) => v.prefix === '1TEB'));
   assert.ok(P.REGION_PRESETS['E3-PRO'].variants.some((v) => v.prefix === '1TEH'));
+  // Community-bestätigte US-Präfixe: E3 = 1TEK, E3 Pro = 1TEF
+  assert.deepEqual(
+    P.REGION_PRESETS.E3.variants.filter((v) => v.code === 'US').map((v) => v.prefix),
+    ['1TEK']
+  );
+  assert.deepEqual(
+    P.REGION_PRESETS['E3-PRO'].variants.filter((v) => v.code === 'US').map((v) => v.prefix),
+    ['1TEF']
+  );
+  assert.equal(P.describeSerialPrefix('1TEK2612A00123').code, 'US');
+  assert.equal(P.describeSerialPrefix('1TEF2612A00123').code, 'US');
 });
 
 await test('parseHexOrBase64Key: Hex, Base64, URL-safe, NSKeyedArchiver, ungültig', () => {
@@ -180,6 +191,10 @@ await test('Einheiten-Erkennung & Umrechnung', () => {
   assert.equal(T.kmhToRaw(32, 1), 32);
   assert.equal(T.rawToKmh(320, 10), 32);
   assert.equal(T.rawToKmh(250, 10), 25);
+  // Reale E3-Werte: 0x6F/0x6D = 5632 (kein km/h-Wert) dürfen die Erkennung nicht auf ×10 kippen.
+  assert.equal(T.detectSpeedFactor([2, 5632, 5632, 1]), 1);
+  assert.equal(T.detectSpeedFactor([200, 5632, 5632, 1]), 10);
+  assert.equal(T.detectSpeedFactor([5632, null, 0]), 1);
 });
 
 await test('WebBluetoothLink: getPrimaryServices leer → gezielter getPrimaryService-Fallback (Bluefy/E3)', async () => {
@@ -405,6 +420,63 @@ await test('Klassisch: schreibgeschütztes Register (0x94) wird als nicht bestä
   }
 });
 
+await test('E3 US-Region (1TEK): 32 km/h werden ohne BLE-Schreibzugriff als aktiv erkannt', async () => {
+  const env = makeMock({
+    proto: 'v2',
+    gen2: false,
+    name: 'KickScooter',
+    services: 'nus',
+    gattName: '1TEK2612A00123',
+    serial: '1TEK2612A00123',
+    mode: 2,
+  });
+  const { session } = await openSession(env);
+  try {
+    const writesBefore = env.mock.snapshot().stats.writeCount;
+    const r = await T.runSport32(session, { targetKmh: 32 });
+    assert.equal(r.success, true, JSON.stringify(r.steps));
+    assert.equal(r.stage, 'done');
+    assert.equal(r.viaRegion, true);
+    assert.equal(r.regionCode, 'US');
+    assert.equal(r.serial, '1TEK2612A00123');
+    assert.equal(r.readback.mode, 2);
+    assert.equal(r.readback.sGear, 320);
+    assert.equal(env.mock.snapshot().stats.writeCount, writesBefore, 'US-Pfad darf nichts schreiben');
+    assert.ok(r.steps.some((s) => /US-Region/.test(s.detail) && s.status === 'ok'));
+    assert.ok(r.steps.some((s) => /nur gelesen/.test(s.label)));
+  } finally {
+    await session.disconnect();
+  }
+});
+
+await test('E3 EU/DE-Firmware: schreibgeschützte Speed-Register → ehrlich nicht bestätigt + US-Hinweis', async () => {
+  const env = makeMock({
+    proto: 'v2',
+    gen2: false,
+    name: 'KickScooter',
+    services: 'nus',
+    gattName: '1TEC2612A00123',
+    serial: '1TEC2612A00123',
+    mode: 2,
+    rejectWrites: [0x64, 0x6f, 0x94],
+  });
+  const { session } = await openSession(env);
+  try {
+    const r = await T.runSport32(session, { targetKmh: 32 });
+    assert.equal(r.success, false);
+    assert.equal(r.stage, 'verify');
+    assert.equal(r.viaRegion, false);
+    assert.equal(r.regionCode, 'DE');
+    assert.equal(r.readback.sGear, 200);
+    const last = r.steps[r.steps.length - 1];
+    assert.match(last.detail, /schreibgeschützt/);
+    assert.match(last.detail, /1TEK/);
+    assert.match(last.detail, /1TEF/);
+  } finally {
+    await session.disconnect();
+  }
+});
+
 await test('Klassisch: Unlock mit Neustart + automatischer Wiederverbindung', async () => {
   const env = makeMock({ rebootOnUnlock: true, rebootMs: 1300 });
   const { session, events } = await openSession(env);
@@ -454,7 +526,7 @@ await test('Klassisch: SN-Schreiben – Stock-Firmware lehnt ab, Erfolg nur bei 
   const env = makeMock({ snWritePolicy: 'reject' });
   const { session } = await openSession(env);
   try {
-    const target = '1TEU2612A00123';
+    const target = '1TEK2612A00123';
     const r = await T.runSnWrite(session, target, { settleMs: 120 });
     assert.equal(r.success, false, 'abgelehnter Schreibvorgang darf nicht als Erfolg gelten');
     assert.equal(r.finalSn, '1TEB2612A00123');

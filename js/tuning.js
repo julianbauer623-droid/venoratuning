@@ -124,8 +124,13 @@ export async function pollLive(session) {
  * Beispiele: 20 / 25 → Faktor 1; 200 / 250 → Faktor 10.
  */
 export function detectSpeedFactor(values) {
-  const pos = values.filter((v) => typeof v === 'number' && Number.isFinite(v) && v > 0);
-  if (pos.some((v) => v > 100)) return 10;
+  // Nur plausible Geschwindigkeitswerte (0,1–600 km/h) berücksichtigen. Register wie
+  // 0x6F/0x6D können auf dem E3 andere Rohwerte (z. B. 5632) liefern und dürfen die
+  // Einheitenerkennung nicht auf ×10 kippen.
+  const pos = values.filter((v) => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 600);
+  if (pos.length === 0) return 1;
+  // Ganze km/h: 15–60; Zehntel-km/h: 150–600. Dazwischen gilt Zehntel als wahrscheinlich.
+  if (pos.some((v) => v > 60)) return 10;
   return 1;
 }
 
@@ -266,7 +271,14 @@ export async function runSport32(session, { targetKmh = 32, allowNonSport = fals
   };
   const ctrl = BOARD.CTRL;
 
-  // 1) Ausgangslage lesen
+  // 1) Ausgangslage lesen (Seriennummer/Region + Register)
+  let serial = '';
+  try {
+    serial = await readSn(session, ctrl, { timeoutMs: 1500, retries: 1 });
+  } catch {
+    serial = '';
+  }
+  const region = serial ? describeSerialPrefix(serial) : null;
   const modeBefore = await readU16Safe(session, ctrl, E3_REGS.gearMode.index, { timeoutMs: 1800, retries: 1 });
   const sBefore = await readU16Safe(session, ctrl, E3_REGS.sGear.index, { timeoutMs: 1800, retries: 1 });
   const srBefore = await readU16Safe(session, ctrl, E3_REGS.gearSR.index, { timeoutMs: 1800, retries: 1 });
@@ -332,13 +344,76 @@ export async function runSport32(session, { targetKmh = 32, allowNonSport = fals
     };
   }
 
-  // 3) Einheit automatisch erkennen
+  // 2b) US-Region: 32 km/h kommen aus der Region/Firmware, nicht aus BLE-Schreibzugriffen.
+  if (region && region.code === 'US') {
+    push({
+      label: 'Region prüfen (Seriennummer)',
+      status: 'ok',
+      detail: `Seriennummer ${serial} → ${region.name}. Die Geschwindigkeitsregister auf dem E3 sind schreibgeschützt; 32 km/h werden über die US-Region/Firmware freigegeben.`,
+    });
+    push({
+      label: 'Geschwindigkeitsregister (nur gelesen)',
+      status: 'info',
+      detail: `0x64 = ${sBefore ?? '–'}, 0x6F = ${srBefore ?? '–'}, 0x6D (Max) = ${srMaxBefore ?? '–'}, 0x94 = ${max94Before ?? '–'} – unverändert, es wird nichts geschrieben.`,
+    });
+    const rbMode = await readU16Safe(session, ctrl, E3_REGS.gearMode.index, { timeoutMs: 2000, retries: 2 });
+    const rbSGear = await readU16Safe(session, ctrl, E3_REGS.sGear.index, { timeoutMs: 2000, retries: 2 });
+    const rbGearSR = await readU16Safe(session, ctrl, E3_REGS.gearSR.index, { timeoutMs: 2000, retries: 2 });
+    const rbGearSRMax = await readU16Safe(session, ctrl, E3_REGS.gearSRMax.index, { timeoutMs: 2000, retries: 2 });
+    const rbMax94 = await readU16Safe(session, ctrl, E3_REGS.maxSpeed94.index, { timeoutMs: 2000, retries: 2 });
+    const modeAfterOk = rbMode === 2;
+    push({
+      label: 'Abschließende Verifikation (frischer Readback)',
+      status: modeAfterOk ? 'ok' : 'fail',
+      detail:
+        `0x75 = ${rbMode ?? '–'} ${modeAfterOk ? '(Sport ✓)' : '(nicht Sport ✗)'} · ` +
+        `Region = ${region.name} ✓ · 0x64 = ${rbSGear ?? '–'}, 0x6F = ${rbGearSR ?? '–'}, 0x6D = ${rbGearSRMax ?? '–'}, 0x94 = ${rbMax94 ?? '–'} (nur gelesen).`,
+    });
+    if (modeAfterOk) {
+      push({
+        label: 'Ergebnis',
+        status: 'ok',
+        detail: `US-Region (${serial}) ist aktiv und der Sport-Modus ist eingeschaltet (0x75 = 2). Damit stehen im Sport-Modus 32 km/h zur Verfügung. Die BLE-Geschwindigkeitsregister auf dem E3 sind schreibgeschützt – eine echte Fahrt zeigt die Endgeschwindigkeit.`,
+      });
+    } else {
+      push({
+        label: 'Ergebnis',
+        status: 'fail',
+        detail: 'Die US-Region ist gesetzt, aber der Sport-Modus ist nicht (mehr) aktiv. Am Roller zweimal den Power-Knopf drücken, bis „S“ im Display erscheint, und erneut prüfen.',
+      });
+    }
+    return {
+      success: modeAfterOk,
+      stage: modeAfterOk ? 'done' : 'verify',
+      viaRegion: true,
+      regionCode: region.code,
+      serial,
+      modeOk: modeAfterOk,
+      modeBefore,
+      modeAfter: rbMode,
+      factor: 10,
+      targetRaw: kmhToRaw(targetKmh, 10),
+      regs: {},
+      readback: { sGear: rbSGear, gearSR: rbGearSR, gearSRMax: rbGearSRMax, maxSpeed94: rbMax94, mode: rbMode },
+      steps,
+    };
+  }
+
+  // 3) Einheit automatisch erkennen (nur plausible Registerwerte)
   const factor = detectSpeedFactor([sBefore, srBefore, srMaxBefore, max94Before]);
   const targetRaw = kmhToRaw(targetKmh, factor);
+  const readDetail = `Gelesen: 0x64 = ${sBefore ?? '–'}, 0x6F = ${srBefore ?? '–'}, 0x6D (Max) = ${srMaxBefore ?? '–'}, 0x94 = ${max94Before ?? '–'}`;
+  push({
+    label: 'Region prüfen (Seriennummer)',
+    status: region && region.code === 'DE' ? 'warn' : 'info',
+    detail: region
+      ? `Seriennummer ${serial} → ${region.name}. ${region.code === 'DE' || region.code === 'EU' ? 'EU/DE-Firmware sperrt 32 km/h; ein BLE-Schreibversuch wird trotzdem versucht und ehrlich per Readback geprüft. Für echte 32 km/h muss die US-Region (E3: 1TEK, E3 Pro: 1TEF) per ST-Link gesetzt werden.' : 'Region unbekannt – BLE-Schreibversuch mit Readback.'}`
+      : 'Seriennummer/Region konnte nicht gelesen werden – BLE-Schreibversuch mit Readback.',
+  });
   push({
     label: 'Einheit der Geschwindigkeitsregister erkennen',
     status: 'info',
-    detail: `Gelesen: 0x64 = ${sBefore ?? '–'}, 0x6F = ${srBefore ?? '–'}, 0x6D (Max) = ${srMaxBefore ?? '–'}, 0x94 = ${max94Before ?? '–'} → Skalierung ${factor === 10 ? 'Zehntel-km/h (×0,1)' : 'ganze km/h (×1)'} → Zielwert ${targetRaw} für ${targetKmh} km/h.`,
+    detail: `${readDetail} → Skalierung ${factor === 10 ? 'Zehntel-km/h (×0,1)' : 'ganze km/h (×1)'} → Zielwert ${targetRaw} für ${targetKmh} km/h.`,
   });
 
   // 4) Schreiben mit Readback
@@ -418,13 +493,16 @@ export async function runSport32(session, { targetKmh = 32, allowNonSport = fals
     push({
       label: 'Ergebnis',
       status: 'fail',
-      detail: `Nicht vollständig bestätigt: ${reasons.join('; ')}.`,
+      detail: `Nicht vollständig bestätigt: ${reasons.join('; ')}. Ursache: Die E3-Firmware nimmt Geschwindigkeitswerte nicht per BLE an (Register sind auf dem E3 schreibgeschützt). Für echte 32 km/h die Seriennummer per ST-Link auf die US-Region umstellen (E3: 1TEK…, E3 Pro: 1TEF…), Roller neu starten und im Sport-Modus fahren – die Region wird hier bereits als ${region ? region.name : 'unbekannt'} gelesen.`,
     });
   }
 
   return {
     success,
     stage: success ? 'done' : 'verify',
+    viaRegion: false,
+    regionCode: region ? region.code : null,
+    serial,
     modeOk: modeAfterOk,
     modeBefore,
     modeAfter: rbMode,
