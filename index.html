@@ -3,426 +3,488 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#07090d" />
+  <meta name="theme-color" content="#0d0b0e" />
   <meta name="color-scheme" content="dark" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="VenoraTuning" />
-  <meta name="description" content="VenoraTuning – Web-Bluetooth-Tuning für Segway-Ninebot E3 & E3 Pro: entsperren, Sport-Modus 32 km/h einstellen, Seriennummern-Region testen. Läuft direkt in Bluefy auf dem iPhone." />
-  <title>VenoraTuning · E3 / E3 Pro BLE-Tuning</title>
+  <meta name="description" content="VenoraTuning – E3 / E3 Pro BLE-Studio: Dashboard, Tools, Zero-Start-Test, Region und Live-Telemetrie in Rot." />
+  <title>VenoraTuning · E3 / E3 Pro BLE-Studio</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <div class="bg-glow" aria-hidden="true"></div>
-
   <div id="app" class="app">
-    <!-- ============================ HEADER ============================ -->
-    <header class="hero">
-      <div class="brand-row">
-        <div class="logo" aria-hidden="true">
-          <svg viewBox="0 0 64 64" width="44" height="44" role="img" aria-label="VenoraTuning Logo">
-            <defs>
-              <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#c9ff3f" />
-                <stop offset="1" stop-color="#2fe6ff" />
-              </linearGradient>
-            </defs>
-            <path d="M32 4 56 18v28L32 60 8 46V18Z" fill="none" stroke="url(#lg)" stroke-width="3.2" stroke-linejoin="round" />
-            <path d="M36 12 20 35h11l-3 17 16-24H33z" fill="url(#lg)" />
-          </svg>
-        </div>
-        <div class="brand-text">
-          <h1>Venora<span>Tuning</span></h1>
-          <p>Segway-Ninebot E3 · E3 Pro · BLE Studio</p>
-        </div>
-      </div>
 
-      <div id="envBanner" class="banner banner-info" role="status" hidden>
-        <div class="banner-icon" aria-hidden="true">i</div>
+    <!-- ============================== HOME ============================== -->
+    <section id="homeView" class="view home-view">
+      <header class="home-head">
+        <div class="home-brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12Z" fill="currentColor"/></svg>
+          </div>
+          <div>
+            <h1>Venora<span>Tuning</span></h1>
+            <p id="homeSub">E3 / E3 Pro BLE-Studio</p>
+          </div>
+        </div>
+        <button type="button" id="btnHomeSettings" class="icon-btn icon-btn-fill" aria-label="Einstellungen">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 8.5A3.5 3.5 0 1 0 15.5 12 3.5 3.5 0 0 0 12 8.5Zm8.2 4.4.1-.9-.1-.9 1.8-1.4-1.8-3.1-2.1.9a6.8 6.8 0 0 0-1.6-.9L16 4.3h-3.6l-.4 2.3a6.8 6.8 0 0 0-1.6.9l-2.1-.9-1.8 3.1 1.8 1.4-.1.9.1.9-1.8 1.4 1.8 3.1 2.1-.9a6.8 6.8 0 0 0 1.6.9l.4 2.3H16l.4-2.3a6.8 6.8 0 0 0 1.6-.9l2.1.9 1.8-3.1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        </button>
+      </header>
+
+      <div id="envBanner" class="banner" hidden>
+        <div class="banner-icon">!</div>
         <div class="banner-body">
           <strong id="envBannerTitle">Hinweis</strong>
           <span id="envBannerText"></span>
         </div>
-        <a id="bluefyOpenTop" class="banner-btn" href="bluefy://open?url=https%3A%2F%2Fvenoratuning.duckdns.org%2F" hidden>In Bluefy öffnen</a>
       </div>
 
-      <div class="legal-strip" role="note">
-        <strong>Nur Privatgelände:</strong> Tuning kann die Betriebserlaubnis (ABE) und den Versicherungsschutz auf öffentlichen Straßen in Deutschland zum Erlöschen bringen. Nutzung auf eigenes Risiko.
-      </div>
-    </header>
-
-    <main class="stack">
-      <!-- ============================ 01 VERBINDEN ============================ -->
-      <section class="card" id="connectCard" aria-labelledby="hConnect">
-        <div class="card-head">
-          <div class="card-title"><span class="step-no">01</span><h2 id="hConnect">Verbinden</h2></div>
-          <span id="connBadge" class="badge badge-off"><i class="dot"></i>Getrennt</span>
-        </div>
-
-        <div class="model-row" role="group" aria-label="Roller-Modell auswählen">
-          <button type="button" class="model-btn is-active" id="modelE3" data-model="E3" aria-pressed="true">
-            <span class="model-name">E3</span>
-            <span class="model-sub">Standard</span>
-          </button>
-          <button type="button" class="model-btn" id="modelE3Pro" data-model="E3-PRO" aria-pressed="false">
-            <span class="model-name">E3 Pro</span>
-            <span class="model-sub">Pro</span>
-          </button>
-        </div>
-
-        <button type="button" id="btnConnect" class="btn btn-primary btn-xl">
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7.5 4.5 17.5 12 7.5 19.5Zm10-1.5v4m-2-2h4M16 17v4m-2-2h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span id="btnConnectLabel">Mit Roller verbinden</span>
-        </button>
-
-        <p class="fine" id="connectHint">
-          Bluetooth an, Roller einschalten, Segway-App komplett schließen (BLE kann nur eine Verbindung gleichzeitig halten). Bei <b>E3 / E3 Pro</b> in der Suche <b>„KickScooter“</b> oder <b>„E3…“</b> wählen. Falls die Verbindung scheitert: 14-stellige Seriennummer unten eintragen und erneut verbinden.
-        </p>
-        <div id="connectError" class="result is-fail" role="alert" hidden></div>
-
-        <details class="acc" id="connectOpts" open>
-          <summary>Seriennummer &amp; Pairing-Passwort <span class="pill pill-dim">nur bei Bedarf</span></summary>
-          <div class="acc-body">
-            <label class="field">
-              <span>Seriennummer des Rollers (14 Zeichen, optional)</span>
-              <input id="manualSerialInput" type="text" inputmode="text" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="z. B. 1TEG2612A00123" />
-            </label>
-            <p class="fine">
-              Wird nur gebraucht, wenn der GATT-Name (<code>0x2A00</code>) beim Verbinden nicht lesbar ist. Die Seriennummer findest du in der Segway-App unter Geräteinformationen oder auf dem Typenschild. Bei neueren Modellen (E3 / E3 Pro) ist sie der Schlüssel für die verschlüsselte Verbindung.
-            </p>
-            <label class="field">
-              <span>Pairing-Passwort der Segway-App (16 Byte · Hex/Base64, optional)</span>
-              <input id="pairPwdInput" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="nur wenn der Roller noch mit der App gekoppelt ist" />
-            </label>
-            <p class="fine">
-              Nur nötig, wenn der Roller ein gespeichertes Pairing-Passwort meldet (noch mit der Segway-App gekoppelt). In einem iPhone-Backup steht es in der Datei <code>&lt;SERIAL&gt;_decrypt</code> (identisch mit dem App-Key). Alternativ den Roller in der App entkoppeln und beim Verbinden den Power-Knopf drücken.
-            </p>
-            <div class="btn-row">
-              <button type="button" id="btnSaveConnOpts" class="btn btn-ghost btn-sm">Optionen übernehmen</button>
-              <button type="button" id="btnClearPairPwd" class="btn btn-ghost btn-sm">Pairing-Passwort löschen</button>
+      <div id="connectCard" class="card hero-card">
+        <div class="hero-glow" aria-hidden="true"></div>
+        <div class="hero-row">
+          <div class="hero-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="30" height="30"><path d="M12 3 5 12h5l-1 9 10-13h-6l1-5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="hero-text">
+            <div class="hero-title-row">
+              <h2 id="hConnect">Roller verbinden</h2>
+              <span id="connBadge" class="badge badge-off"><i class="dot"></i>Getrennt</span>
             </div>
-            <div id="connOptsStatus" class="fine">–</div>
-          </div>
-        </details>
-
-        <details class="acc" id="e3Help">
-          <summary>E3 / E3 Pro verbindet nicht?</summary>
-          <div class="acc-body">
-            <ol class="fine-list">
-              <li>Roller wirklich eingeschaltet lassen (nicht nur Standby) und das iPhone nah an den Lenker halten.</li>
-              <li>Segway-App vollständig schließen (aus dem App-Umschalter wischen) – sie hält sonst die einzige BLE-Verbindung.</li>
-              <li>In der Gerätesuche <b>„KickScooter“</b>, <b>„E3…“</b> oder die Seriennummer wählen. Erscheint der Roller nicht, Bluetooth am iPhone einmal aus- und wieder einschalten und neu suchen.</li>
-              <li>Scheitert der Handshake: 14-stellige Seriennummer (Typenschild oder Segway-App → Geräteinformationen) oben eintragen, <b>„Optionen übernehmen“</b> antippen und erneut verbinden. Erscheint das Pairing-Fenster, am Roller den <b>Power-Knopf</b> drücken.</li>
-            </ol>
-            <p class="fine">
-              In Bluefy muss die Seite über <code>https://</code> geladen sein. Die native iOS-App sucht ohne UUID-Filter und findet E3 / E3 Pro deshalb auch dann, wenn der Roller seine Service-UUIDs nicht im Advertisement sendet.
-            </p>
-          </div>
-        </details>
-
-        <!-- Bluefy / QR Hinweis -->
-        <div id="bluefyHint" class="bluefy-hint" hidden>
-          <div class="qr-box">
-            <img id="qrImg" src="assets/qr-bluefy.png" width="132" height="132" alt="QR-Code: https://venoratuning.duckdns.org in Bluefy öffnen" loading="lazy" />
-          </div>
-          <div class="bluefy-text">
-            <strong>Auf dem iPhone in Bluefy öffnen</strong>
-            <p>QR-Code mit der iPhone-Kamera scannen oder Button antippen. Wichtig: nur über <code>https://venoratuning.duckdns.org</code> – Web Bluetooth funktioniert ausschließlich in einem sicheren HTTPS-Kontext.</p>
-            <a id="bluefyOpen" class="btn btn-ghost btn-sm" href="bluefy://open?url=https%3A%2F%2Fvenoratuning.duckdns.org%2F">In Bluefy öffnen</a>
+            <p>Bluetooth an, E3 / E3 Pro einschalten und die Segway-App komplett schließen. In der Auswahl <b>„KickScooter“</b> oder <b>„E3…“</b> wählen.</p>
+            <div class="model-toggle" role="group" aria-label="Modell">
+              <button type="button" class="model-btn is-active" data-model="E3">E3</button>
+              <button type="button" class="model-btn" data-model="E3-PRO">E3 Pro</button>
+            </div>
           </div>
         </div>
-
-        <!-- Verbindungsinfos -->
-        <div id="connInfo" class="conn-info" hidden>
-          <dl class="kv">
-            <div><dt>Protokoll</dt><dd id="ciProto">–</dd></div>
-            <div><dt>Gerätename</dt><dd id="ciName">–</dd></div>
-            <div><dt>Seriennummer</dt><dd id="ciSerial" class="mono">–</dd></div>
-            <div><dt>GATT-Endpunkt</dt><dd id="ciEndpoint" class="mono">–</dd></div>
-            <div><dt>Schlüssel</dt><dd id="ciKey" class="mono">–</dd></div>
-            <div><dt>Modus</dt><dd id="ciMode">–</dd></div>
-          </dl>
-          <button type="button" id="btnDisconnect" class="btn btn-ghost btn-sm">Verbindung trennen</button>
+        <div class="hero-actions">
+          <button type="button" id="btnConnect" class="btn btn-primary btn-wide">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 7.5 12 3.5l4 4M12 3.5v11M6 13.5v5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span id="btnConnectLabel">Mit Roller verbinden</span>
+          </button>
         </div>
-      </section>
+        <div id="connectError" class="result" hidden></div>
+      </div>
 
-      <!-- ============================ 02 STATUS ============================ -->
-      <section class="card" id="dashCard" aria-labelledby="hDash" hidden>
+      <details id="connectOpts" class="card opt-card" open>
+        <summary>
+          <span>Seriennummer &amp; Pairing-Passwort</span>
+          <span class="pill pill-dim">nur bei Bedarf</span>
+        </summary>
+        <div class="opt-body">
+          <label class="field">
+            <span>Seriennummer des Rollers (14 Zeichen, optional)</span>
+            <input id="manualSerialInput" type="text" inputmode="text" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="1TEC…" />
+          </label>
+          <label class="field">
+            <span>Pairing-Passwort (Hex/Base64, optional)</span>
+            <input id="pairPwdInput" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="z. B. 00112233445566778899AABBCCDDEEFF" />
+          </label>
+          <div class="opt-actions">
+            <button type="button" id="btnSaveConnOpts" class="btn btn-secondary btn-sm">Speichern</button>
+            <button type="button" id="btnClearPairPwd" class="btn btn-ghost btn-sm">Passwort löschen</button>
+          </div>
+          <p id="connOptsStatus" class="hint">Keine manuellen Optionen gesetzt.</p>
+        </div>
+      </details>
+
+      <div id="appKeyDetails" class="card opt-card legacy-opt" hidden>
+        <div class="opt-body">
+          <label class="field">
+            <span>App-Key (Hex/Base64, optional)</span>
+            <input id="appKeyInput" type="text" autocomplete="off" spellcheck="false" placeholder="16 Byte App-Key" />
+          </label>
+          <label class="chk-row"><input type="checkbox" id="chkBoundMode" /> <span>An App-Key gebunden verbinden</span></label>
+          <div class="opt-actions">
+            <button type="button" id="btnSaveKey" class="btn btn-secondary btn-sm">App-Key speichern</button>
+            <button type="button" id="btnClearKey" class="btn btn-ghost btn-sm">Löschen</button>
+          </div>
+          <p id="keyStatus" class="hint"></p>
+          <input type="hidden" id="chkRememberKey" />
+        </div>
+      </div>
+
+      <div id="bluefyHint" class="card hint-card">
+        <div class="hint-copy">
+          <strong>Am iPhone Bluefy verwenden</strong>
+          <p>Öffne VenoraTuning in <b>Bluefy</b> über <code>https://venoratuning.duckdns.org</code> – oder nutze die native VenoraTuning-App (CoreBluetooth, offline).</p>
+          <a id="bluefyOpen" class="btn btn-secondary btn-sm" href="bluefy://open?url=https%3A%2F%2Fvenoratuning.duckdns.org%2F">In Bluefy öffnen</a>
+          <a id="bluefyOpenTop" class="btn btn-ghost btn-sm" href="bluefy://open?url=https%3A%2F%2Fvenoratuning.duckdns.org%2F">Bluefy öffnen</a>
+        </div>
+        <img id="qrImg" class="qr" src="assets/qr-bluefy.png" alt="QR-Code für Bluefy" width="96" height="96" />
+      </div>
+
+      <div class="notice-card">
+        <strong>Nur Privatgelände</strong>
+        <p>Tuning verändert die bauartgenehmigte Höchstgeschwindigkeit. Im öffentlichen Straßenverkehr erlöschen ABE und Versicherungsschutz.</p>
+      </div>
+
+      <p class="home-foot">VenoraTuning · Version <span id="appVersionLabel">1.3.0</span> · Kein Produkt von Segway-Ninebot.</p>
+    </section>
+
+    <!-- ============================== SCOOTER ============================== -->
+    <section id="scooterView" class="view scooter-view" hidden>
+      <header class="sc-head">
+        <button type="button" id="btnBack" class="icon-btn" aria-label="Zurück">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="sc-head-actions">
+          <span id="scHeadBusy" class="head-spinner" hidden></span>
+          <button type="button" id="btnScRefresh" class="icon-btn" aria-label="Aktualisieren">
+            <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button type="button" id="btnScSettings" class="icon-btn" aria-label="Einstellungen">
+            <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true"><path d="M12 8.5A3.5 3.5 0 1 0 15.5 12 3.5 3.5 0 0 0 12 8.5Zm8.2 4.4.1-.9-.1-.9 1.8-1.4-1.8-3.1-2.1.9a6.8 6.8 0 0 0-1.6-.9L16 4.3h-3.6l-.4 2.3a6.8 6.8 0 0 0-1.6.9l-2.1-.9-1.8 3.1 1.8 1.4-.1.9.1.9-1.8 1.4 1.8 3.1 2.1-.9a6.8 6.8 0 0 0 1.6.9l.4 2.3H16l.4-2.3a6.8 6.8 0 0 0 1.6-.9l2.1.9 1.8-3.1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="sc-id">
+        <div class="sc-thumb" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="64" height="64"><circle cx="17" cy="47" r="8" fill="none" stroke="currentColor" stroke-width="3.2"/><circle cx="47" cy="47" r="8" fill="none" stroke="currentColor" stroke-width="3.2"/><path d="M17 47 27 27h13l7 20M27 27l22-12M40 27l-8-12" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="sc-id-text">
+          <div class="sc-title-row">
+            <h2 id="scTitle">Verbunden</h2>
+            <button type="button" id="btnEditName" class="icon-btn icon-btn-sm" aria-label="Anzeigename bearbeiten" title="Anzeigename in VenoraTuning">
+              <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="m4 20 4.5-1 10-10-3.5-3.5-10 10ZM14 6.5 17.5 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+          <p id="scModel">Ninebot E3/E3 Pro</p>
+        </div>
+      </div>
+
+      <nav class="sc-tabs" role="tablist" aria-label="Bereiche">
+        <button type="button" class="sc-tab" data-tab="info" role="tab" aria-selected="true">Info</button>
+        <button type="button" class="sc-tab" data-tab="tools" role="tab" aria-selected="false">Tools</button>
+        <button type="button" class="sc-tab" data-tab="flash" role="tab" aria-selected="false">Flash</button>
+        <button type="button" class="sc-tab" data-tab="config" role="tab" aria-selected="false">Config</button>
+      </nav>
+
+      <div class="sc-body">
+        <!-- ========================= DASHBOARD ========================= -->
+        <section id="panelDash" class="sc-panel" role="tabpanel" hidden>
+          <div id="dashEditCard" class="dash-edit-card" hidden>
+            <div class="dash-edit-head">
+              <span class="dash-edit-title">✎ Editing dashboard</span>
+              <span class="dash-edit-tools">
+                <button type="button" id="btnDashReset" class="icon-btn icon-btn-sm" aria-label="Dashboard zurücksetzen">↺</button>
+                <button type="button" id="btnDashDone" class="chip-btn chip-btn-sm">Done</button>
+              </span>
+            </div>
+            <p class="dash-edit-sub">Using this model’s defaults. Drag cards to reorder them.</p>
+            <div class="dash-edit-grid">
+              <label class="sel-box"><span>Gauge</span><select id="selGauge"><option value="dial">Dial</option><option value="off">Off</option></select></label>
+              <label class="sel-box"><span>Gauge size</span><select id="selGaugeSize"><option value="small">Compact</option><option value="normal" selected>Normal</option><option value="large">Large</option></select></label>
+              <label class="sel-box"><span>Cards</span><select id="selCards"><option value="comfortable" selected>Comfortable</option><option value="compact">Compact</option><option value="minimal">Minimal</option></select></label>
+              <label class="sel-box"><span>Columns</span><select id="selCols"><option value="auto" selected>Automatic</option><option value="2">2 Columns</option><option value="1">1 Column</option></select></label>
+            </div>
+          </div>
+
+          <div id="gaugeWrap" class="gauge-wrap">
+            <div class="gauge">
+              <svg viewBox="0 0 240 240" class="gauge-svg" aria-hidden="true">
+                <circle cx="120" cy="120" r="98" class="gauge-track" />
+                <circle cx="120" cy="120" r="98" id="gaugeArc" class="gauge-arc" />
+                <g class="gauge-ticks">
+                  <path d="M120 22v9" /><path d="M218 120h-9" /><path d="M120 218v-9" /><path d="M22 120h9" />
+                  <path d="M189 51l-6 6" /><path d="M189 189l-6-6" /><path d="M51 189l6-6" /><path d="M51 51l6 6" />
+                </g>
+              </svg>
+              <div class="gauge-center">
+                <div class="gauge-speed" id="dashSpeed">0</div>
+                <div class="gauge-unit">km/h</div>
+              </div>
+              <div class="gauge-watt" id="dashWatt">0 w</div>
+              <div class="gauge-pct" id="dashPct">–%</div>
+              <span class="gauge-scale s0">0</span>
+              <span class="gauge-scale s10">10</span>
+              <span class="gauge-scale s20">20</span>
+              <span class="gauge-scale s30">30</span>
+            </div>
+          </div>
+
+          <div class="dash-head">
+            <span>Dashboard</span>
+            <button type="button" id="btnDashEdit" class="chip-btn chip-btn-sm">Bearbeiten</button>
+          </div>
+          <div id="dashCards" class="dash-cards"></div>
+          <p class="dash-foot">ⓘ This data may be inaccurate</p>
+          <div class="dash-lock-row">
+            <button type="button" id="btnDashUnlock" class="btn btn-amber btn-sm">Roller entsperren (0x71)</button>
+            <button type="button" id="btnDashSport" class="btn btn-secondary btn-sm">Sport · 32 km/h prüfen</button>
+          </div>
+        </section>
+
+        <!-- ========================= INFO ========================= -->
+        <section id="panelInfo" class="sc-panel" role="tabpanel">
+          <button type="button" id="btnOpenDash" class="row-card tap-row row-card-accent">
+            <span class="row-ic row-ic-solid">
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 15a8 8 0 1 1 16 0M12 15l4-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="15" r="2" fill="currentColor"/></svg>
+            </span>
+            <span class="row-text"><strong>Dashboard</strong><small>Live-Tacho, Uhr, Trip &amp; Batterie</small></span>
+            <span class="row-arrow">›</span>
+          </button>
+          <div class="sec-label"><span class="sec-ic">i</span> General</div>
+          <div class="list-card">
+            <div class="list-row"><span>BLE</span><b id="nBle">–</b></div>
+            <div class="list-row"><span>DRV</span><b id="nDrv">–</b></div>
+            <div class="list-row"><span>BMS</span><b id="nBms">–</b></div>
+            <div class="list-row"><span>Serial number</span><b id="nSerial">–</b></div>
+            <div class="list-row"><span>Region</span><b class="accent-text" id="nRegion">–</b></div>
+            <div class="list-row"><span>Total mileage</span><b id="nMileage">–</b></div>
+          </div>
+
+          <button type="button" id="btnBattery" class="row-card tap-row">
+            <span class="row-ic">
+              <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true"><path d="M8 4h8v2h2v14H6V6h2ZM10 8v8h4V8Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+            </span>
+            <span class="row-text"><strong>Battery</strong><small>Readings and diagnostics</small></span>
+            <span class="row-arrow">›</span>
+          </button>
+
+          <button type="button" id="btnDeviceDetails" class="link-btn">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            Device details
+          </button>
+          <p class="center-dim" id="scVersion">v1.3.0</p>
+        </section>
+
+        <!-- ========================= TOOLS ========================= -->
+        <section id="panelTools" class="sc-panel" role="tabpanel" hidden>
+          <button type="button" id="btnUtilities" class="row-card tap-row row-card-accent">
+            <span class="row-ic row-ic-solid">
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="4" y="13" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16.5 14v5M14 16.5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </span>
+            <span class="row-text"><strong>Utilities</strong></span>
+            <span class="row-arrow">›</span>
+          </button>
+
+          <div class="sec-title"><span class="wrench">🔧</span> Einstellungen</div>
+          <div class="group-label">Modi</div>
+
+          <div class="slider-card">
+            <div class="slider-head"><span>Sport max speed</span><b id="valSportMax">–</b></div>
+            <input type="range" id="rngSportMax" class="range" min="15" max="35" step="1" value="22" disabled />
+            <div class="range-ends"><span>15</span><span>35</span></div>
+          </div>
+
+          <div class="slider-card is-disabled">
+            <div class="slider-head"><span>Acceleration (Sport)</span><b>Medium</b></div>
+            <input type="range" class="range" min="0" max="2" step="1" value="1" disabled aria-label="Acceleration (Sport) – nicht per BLE änderbar" />
+            <p class="slider-note">Auf dem E3 nur per Firmware-Patch änderbar, nicht über BLE.</p>
+          </div>
+
+          <div class="slider-card">
+            <div class="slider-head"><span>Drive max speed</span><b id="valDriveMax">–</b></div>
+            <input type="range" id="rngDriveMax" class="range" min="10" max="30" step="1" value="20" disabled />
+            <div class="range-ends"><span>10</span><span>30</span></div>
+          </div>
+
+          <div class="group-label">Driving</div>
+
+          <div class="slider-card">
+            <div class="slider-head"><span>Motor start speed</span><b id="valStartSpeed">–</b></div>
+            <input type="range" id="rngStartSpeed" class="range" min="0" max="5" step="0.1" value="3.2" disabled />
+            <div class="range-ends"><span>0.0 · Zero Start</span><span>5.0</span></div>
+            <p class="slider-note" id="startSpeedNote">0,0 km/h = Zero Start. Wird per BLE geschrieben und anschließend zurückgelesen.</p>
+            <button type="button" id="btnZeroStart" class="chip-btn chip-btn-sm zero-start-btn">Zero Start testen (0,0 km/h · 0x7F)</button>
+          </div>
+
+          <div class="toggle-card">
+            <span>Traction control</span>
+            <button type="button" id="tglTcs" class="switch" role="switch" aria-checked="false" aria-label="Traction control" disabled><i></i></button>
+          </div>
+          <div class="toggle-card">
+            <span>Cruise control</span>
+            <button type="button" id="tglCruise" class="switch" role="switch" aria-checked="false" aria-label="Cruise control" disabled><i></i></button>
+          </div>
+
+          <div class="group-label">Units</div>
+          <div class="toggle-card">
+            <span>Use imperial units (mph)</span>
+            <button type="button" id="tglMph" class="switch" role="switch" aria-checked="false" aria-label="Use imperial units (mph)"><i></i></button>
+          </div>
+
+          <div class="group-label">Security</div>
+          <div class="toggle-card">
+            <span>Lock</span>
+            <button type="button" id="tglLock" class="switch" role="switch" aria-checked="false" aria-label="Lock" disabled><i></i></button>
+          </div>
+
+          <button type="button" id="btnSaveConfig" class="btn btn-primary btn-wide sticky-save" disabled>Änderungen speichern (mit Readback)</button>
+          <p class="hint center-hint">Schreibgeschützte Register werden nach dem Schreiben zurückgelesen. Die App meldet nur Erfolg, wenn der Roller den Wert wirklich übernommen hat.</p>
+        </section>
+
+        <!-- ========================= FLASH ========================= -->
+        <section id="panelFlash" class="sc-panel" role="tabpanel" hidden>
+          <div class="flash-box">
+            <div class="flash-icon">
+              <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="10" y="10" width="4" height="4" fill="currentColor"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </div>
+            <h3>Ready to Flash</h3>
+            <p>Firmware- und Flash-Funktionen sind in VenoraTuning bewusst nicht freigeschaltet: Der E3 braucht dafür einen entsperrten Controller (ST-Link) und SHU-kompatible Firmware-Pakete. VenoraTuning schreibt keine fremde Firmware.</p>
+          </div>
+
+          <div class="sec-title accent-text">Load Firmware</div>
+          <div class="chip-row">
+            <button type="button" id="btnFlashZip" class="chip-btn">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h6l2 2h8v10H4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+              Load ZIP
+            </button>
+            <button type="button" id="btnFlashRepo" class="chip-btn">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 17a4 4 0 0 1 .5-8 5.5 5.5 0 0 1 10.5 1.5A3.5 3.5 0 0 1 17.5 17ZM12 11v6m0 0-2.5-2.5M12 17l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              From Repo
+            </button>
+          </div>
+          <div class="chip-row">
+            <button type="button" id="btnFlashShfw" class="chip-btn">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m6 20 3-9 5 4-2-10 6 5-7 1 3 5-5 2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+              SHFW
+            </button>
+          </div>
+          <div id="flashResult" class="result" hidden></div>
+        </section>
+
+        <!-- ========================= CONFIG ========================= -->
+        <section id="panelConfig" class="sc-panel" role="tabpanel" hidden>
+          <div class="empty-config">
+            <div class="cfg-icon">
+              <svg viewBox="0 0 24 24" width="38" height="38" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="10" y="10" width="4" height="4" fill="currentColor"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </div>
+            <h3>SHFW nicht erkannt</h3>
+            <p>Installiere SHFW über den Flash-Tab, um die Fahrzeugkonfiguration zu bearbeiten. VenoraTuning zeigt dir hier keine erfundenen Werte.</p>
+          </div>
+        </section>
+      </div>
+
+      <button type="button" id="btnDisconnect" class="btn btn-danger-ghost btn-wide disconnect-btn">Verbindung trennen</button>
+    </section>
+
+    <!-- ============================== LEGACY (nur Logik/Test) ============================== -->
+    <div id="legacyPanel" aria-hidden="true">
+      <section class="card" id="dashCard" hidden>
         <div class="card-head">
           <div class="card-title"><span class="step-no">02</span><h2 id="hDash">Live-Status</h2></div>
-          <button type="button" id="btnRefresh" class="icon-btn" title="Status aktualisieren" aria-label="Status aktualisieren">
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
+          <button type="button" id="btnRefresh" class="icon-btn" title="Status aktualisieren" aria-label="Status aktualisieren">↻</button>
         </div>
-
+        <p id="dashMeta" class="hint"></p>
         <div class="tiles">
-          <div class="tile tile-accent">
-            <span class="tile-label">Akku</span>
-            <span class="tile-value" id="tBattery">–</span>
-            <span class="tile-sub" id="tBatterySub">BMS / MCU</span>
-          </div>
-          <div class="tile" id="tileMode">
-            <span class="tile-label">Fahrmodus</span>
-            <span class="tile-value" id="tMode">–</span>
-            <span class="tile-sub" id="tModeSub">0x75</span>
-          </div>
-          <div class="tile">
-            <span class="tile-label">S-Limit · 0x64</span>
-            <span class="tile-value" id="tSLimit">–</span>
-            <span class="tile-sub" id="tSLimitSub">Rohwert</span>
-          </div>
-          <div class="tile">
-            <span class="tile-label">GearSR · 0x6F</span>
-            <span class="tile-value" id="tGear">–</span>
-            <span class="tile-sub" id="tGearSub">Max 0x6D</span>
-          </div>
-          <div class="tile">
-            <span class="tile-label">Tempo</span>
-            <span class="tile-value" id="tSpeed">–</span>
-            <span class="tile-sub" id="tSpeedSub">km/h</span>
-          </div>
-          <div class="tile">
-            <span class="tile-label">Reichweite</span>
-            <span class="tile-value" id="tRange">–</span>
-            <span class="tile-sub" id="tRangeSub">km</span>
-          </div>
-          <div class="tile">
-            <span class="tile-label">Kilometerstand</span>
-            <span class="tile-value" id="tMileage">–</span>
-            <span class="tile-sub" id="tMileageSub">km</span>
-          </div>
-          <div class="tile">
-            <span class="tile-label">Temperatur</span>
-            <span class="tile-value" id="tTemp">–</span>
-            <span class="tile-sub" id="tTempSub">°C</span>
-          </div>
-          <div class="tile" id="tileErr">
-            <span class="tile-label">Fehler / Warnung</span>
-            <span class="tile-value" id="tErr">–</span>
-            <span class="tile-sub" id="tErrSub">0x1B / 0x1C</span>
-          </div>
+          <div class="tile"><span class="tile-label">Akku</span><span class="tile-value" id="tBattery">–</span><span class="tile-sub" id="tBatterySub">–</span></div>
+          <div class="tile" id="tileMode"><span class="tile-label">Fahrmodus</span><span class="tile-value" id="tMode">–</span><span class="tile-sub" id="tModeSub">0x75</span></div>
+          <div class="tile"><span class="tile-label">S-Limit</span><span class="tile-value" id="tSLimit">–</span><span class="tile-sub" id="tSLimitSub">–</span></div>
+          <div class="tile"><span class="tile-label">GearSR</span><span class="tile-value" id="tGear">–</span><span class="tile-sub" id="tGearSub">–</span></div>
+          <div class="tile"><span class="tile-label">Tempo</span><span class="tile-value" id="tSpeed">–</span><span class="tile-sub" id="tSpeedSub">–</span></div>
+          <div class="tile"><span class="tile-label">Reichweite</span><span class="tile-value" id="tRange">–</span><span class="tile-sub" id="tRangeSub">–</span></div>
+          <div class="tile"><span class="tile-label">km-Stand</span><span class="tile-value" id="tMileage">–</span><span class="tile-sub" id="tMileageSub">–</span></div>
+          <div class="tile"><span class="tile-label">Temperatur</span><span class="tile-value" id="tTemp">–</span><span class="tile-sub" id="tTempSub">–</span></div>
+          <div class="tile" id="tileErr"><span class="tile-label">Fehler</span><span class="tile-value" id="tErr">–</span><span class="tile-sub" id="tErrSub">–</span></div>
         </div>
-
-        <div class="dash-meta" id="dashMeta">–</div>
       </section>
 
-      <!-- ============================ 03 AKTIONEN ============================ -->
-      <section class="card" id="actionsCard" aria-labelledby="hActions" hidden>
-        <div class="card-head">
-          <div class="card-title"><span class="step-no">03</span><h2 id="hActions">Aktionen</h2></div>
+      <section class="card" id="actionsCard" hidden>
+        <div class="card-head"><h2 id="hActions">Aktionen</h2></div>
+        <button type="button" id="btnUnlock" class="btn btn-amber">Roller entsperren</button>
+        <button type="button" id="btnSport32" class="btn btn-primary">Sport · 32 km/h prüfen</button>
+        <div id="sportModeHelp" class="callout" hidden>
+          <p>Sport-Modus am Roller wählen (2× Power-Knopf bis „S“ leuchtet), dann erneut prüfen.</p>
+          <button type="button" id="btnSportForce" class="btn btn-secondary btn-sm">Trotzdem versuchen (nicht empfohlen)</button>
+          <button type="button" id="btnSportRecheck" class="btn btn-ghost btn-sm">Erneut prüfen</button>
         </div>
-
-        <div class="action-grid">
-          <button type="button" id="btnUnlock" class="btn btn-amber">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 9.6-2M6 11h12v9H6Zm6 3.5v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            Roller entsperren
-          </button>
-          <button type="button" id="btnSport32" class="btn btn-primary">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            Sport · 32 km/h prüfen
-          </button>
-        </div>
-
-        <!-- Sport-Modus Hilfe, falls 0x75 nicht 2 ist -->
-        <div id="sportModeHelp" class="callout callout-warn" hidden>
-          <strong>Sport-Modus am Roller wählen</strong>
-          <p>Der E3 erlaubt das Umschalten des Fahrmodus nicht per App (Register 0x75 ist nur lesbar). Drücke am eingeschalteten Roller den <b>Power-Knopf zweimal kurz hintereinander</b>, bis im Display <b>S</b> leuchtet. Danach hier erneut prüfen. Die 32 km/h kommen aus der <b>US-Region der Seriennummer</b> (E3: <code>1TEK…</code>, E3 Pro: <code>1TEF…</code>); die BLE-Geschwindigkeitsregister sind auf dem E3 schreibgeschützt.</p>
-          <div class="callout-actions">
-            <button type="button" id="btnSportRecheck" class="btn btn-primary btn-sm">Erneut prüfen</button>
-            <button type="button" id="btnSportForce" class="btn btn-ghost btn-sm">Ohne Sport-Modus versuchen</button>
-          </div>
-        </div>
-
+        <div id="actionSteps" class="steps"></div>
         <div id="actionResult" class="result" hidden></div>
-        <ol id="actionSteps" class="steps" hidden></ol>
       </section>
 
-      <!-- ============================ 04 SERIENNUMMER ============================ -->
-      <section class="card" id="snCard" aria-labelledby="hSn" hidden>
-        <div class="card-head">
-          <div class="card-title"><span class="step-no">04</span><h2 id="hSn">Region / Seriennummer</h2></div>
-        </div>
-
-        <p class="fine">
-          Die Region (EU 25 km/h, DE 20 km/h, US 32 km/h) ist in der Firmware/VCU über die ersten vier Zeichen der 14-stelligen Seriennummer verankert: E3 <code>1TEB</code> EU / <code>1TEC</code> DE / <code>1TEK</code> US, E3 Pro <code>1TEG</code> EU / <code>1TEH</code> DE / <code>1TEF</code> US. Ein Regionstest ändert nur die Zeichen 1–4; die individuellen Zeichen 5–14 bleiben erhalten. Stock-Firmware lehnt das Schreiben per BLE ab – für echte 32 km/h muss die US-Seriennummer per ST-Link (z. B. TorqueFlasher) geschrieben werden; danach „Sport · 32 km/h prüfen“ ausführen.
-        </p>
-
-        <div class="sn-current">
-          <span class="tile-label">Aktuelle SN (Readback 0x10)</span>
-          <div class="sn-line">
-            <code id="snCurrent" class="mono sn-code">–</code>
-            <span id="snRegion" class="pill">–</span>
-          </div>
-        </div>
-
-        <div class="form-grid">
-          <label class="field">
-            <span>Ziel-Präfix (4 Zeichen)</span>
-            <select id="snTargetPreset"></select>
-          </label>
-          <label class="field" id="snCustomWrap" hidden>
-            <span>Eigenes Präfix (4 Zeichen, A–Z / 0–9)</span>
-            <input id="snCustomPrefix" type="text" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="z. B. 1TEK" />
-          </label>
-        </div>
-
-        <div class="sn-preview">
-          <span class="tile-label">Neue SN (Vorschau)</span>
-          <code id="snPreview" class="mono sn-code">–</code>
-          <span id="snPrefixHint" class="fine"></span>
-        </div>
-
-        <div class="btn-row">
-          <button type="button" id="btnSnWrite" class="btn btn-danger">
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 2.5 20h19ZM12 9v5m0 3v.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            SN-Region schreiben (Test)
-          </button>
-          <button type="button" id="btnSnRestore" class="btn btn-ghost" hidden>Original-SN wiederherstellen</button>
-        </div>
-
-        <div id="snBackupInfo" class="fine" hidden></div>
+      <section class="card" id="snCard" hidden>
+        <div class="card-head"><h2 id="hSn">Region / Seriennummer</h2></div>
+        <div class="list-row"><span>Aktuell</span><b id="snCurrent">–</b></div>
+        <div class="list-row"><span>Region</span><b id="snRegion">–</b></div>
+        <label class="field"><span>Zielregion</span><select id="snTargetPreset"></select></label>
+        <div id="snCustomWrap" hidden><input id="snCustomPrefix" maxlength="4" placeholder="Präfix" /></div>
+        <p>Vorschau: <b id="snPreview">–</b></p>
+        <p id="snPrefixHint" class="hint"></p>
+        <button type="button" id="btnSnWrite" class="btn btn-secondary">Seriennummer schreiben</button>
+        <button type="button" id="btnSnRestore" class="btn btn-ghost" hidden>Original wiederherstellen</button>
+        <p id="snBackupInfo" class="hint"></p>
+        <div id="snSteps" class="steps"></div>
         <div id="snResult" class="result" hidden></div>
-        <ol id="snSteps" class="steps" hidden></ol>
       </section>
 
-      <!-- ============================ 05 DIAGNOSE ============================ -->
-      <section class="card" id="diagCard" aria-labelledby="hDiag">
-        <div class="card-head">
-          <div class="card-title"><span class="step-no">05</span><h2 id="hDiag">Diagnose &amp; App-Key</h2></div>
+      <section class="card" id="diagCard" hidden>
+        <div class="card-head"><h2 id="hDiag">Diagnose</h2></div>
+        <details id="rawDetails">
+          <summary>Raw-Register</summary>
+          <input id="rawBoard" value="0x20" /><input id="rawIndex" value="0x64" /><input id="rawLen" value="2" />
+          <button type="button" id="btnRawRead">Lesen</button>
+          <input id="rawWriteHex" placeholder="Hex" />
+          <button type="button" id="btnRawWriteNr">WriteNR</button>
+          <button type="button" id="btnRawWriteAck">Write ACK</button>
+          <pre id="rawOut"></pre>
+          <button type="button" id="btnRawReadAfter">Nachlesen</button>
+        </details>
+        <div id="connInfo" hidden>
+          <p><span>Protokoll</span> <b id="ciProto">–</b></p>
+          <p><span>Gerät</span> <b id="ciName">–</b></p>
+          <p><span>Seriennummer</span> <b id="ciSerial">–</b></p>
+          <p><span>Endpoint</span> <b id="ciEndpoint">–</b></p>
+          <p><span>Key</span> <b id="ciKey">–</b></p>
+          <p><span>Modus</span> <b id="ciMode">–</b></p>
         </div>
-
-        <details class="acc" id="appKeyDetails">
-          <summary>App-Key-Modus (<code>&lt;SERIAL&gt;_decrypt</code>) <span class="pill pill-dim">optional</span></summary>
-          <div class="acc-body">
-            <p class="fine">
-              Die offizielle Segway-App authentifiziert sich mit einem 16-Byte-Schlüssel, der aus einem iPhone-Backup extrahiert werden kann (Datei <code>&lt;SERIAL&gt;_decrypt</code>, 16 Byte hex oder Base64). Mit diesem Schlüssel kannst du dich – wie die App – mit Quelladresse <code>0x3E</code> verbinden, ohne den Power-Knopf zu drücken. Ohne App-Key funktioniert das Tool im normalen Pairing-Modus (einmalig Power-Knopf drücken).
-            </p>
-            <label class="field">
-              <span>App-Key (16 Byte · Hex oder Base64)</span>
-              <input id="appKeyInput" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="z. B. 00112233445566778899AABBCCDDEEFF" />
-            </label>
-            <div class="check-row">
-              <label class="check"><input type="checkbox" id="chkRememberKey" checked /> <span>Auf diesem iPhone speichern (localStorage)</span></label>
-              <label class="check"><input type="checkbox" id="chkBoundMode" /> <span>Als App-Key-Modus verbinden (Quelle 0x3E, kein PING)</span></label>
-            </div>
-            <div class="btn-row">
-              <button type="button" id="btnSaveKey" class="btn btn-ghost btn-sm">Schlüssel übernehmen</button>
-              <button type="button" id="btnClearKey" class="btn btn-ghost btn-sm">Löschen</button>
-            </div>
-            <div id="keyStatus" class="fine">–</div>
-          </div>
-        </details>
-
-        <details class="acc" id="rawDetails">
-          <summary>Register-Diagnose (Raw Read / Write)</summary>
-          <div class="acc-body">
-            <div class="form-grid form-grid-3">
-              <label class="field">
-                <span>Board (Hex)</span>
-                <input id="rawBoard" type="text" value="20" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" />
-              </label>
-              <label class="field">
-                <span>Index (Hex)</span>
-                <input id="rawIndex" type="text" value="64" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" />
-              </label>
-              <label class="field">
-                <span>Länge (Bytes, lesen)</span>
-                <input id="rawLen" type="text" value="2" maxlength="3" inputmode="numeric" autocomplete="off" />
-              </label>
-            </div>
-            <div class="btn-row">
-              <button type="button" id="btnRawRead" class="btn btn-ghost btn-sm">Register lesen</button>
-            </div>
-            <label class="field">
-              <span>Schreibwert (Hex-Bytes, z. B. <code>20 00</code> für 32 km/h)</span>
-              <input id="rawWriteHex" type="text" placeholder="20 00" autocomplete="off" autocapitalize="characters" spellcheck="false" />
-            </label>
-            <div class="btn-row">
-              <button type="button" id="btnRawWriteNr" class="btn btn-ghost btn-sm">Schreiben writeNR (0x03)</button>
-              <button type="button" id="btnRawWriteAck" class="btn btn-ghost btn-sm">Schreiben mit ACK (0x02)</button>
-              <button type="button" id="btnRawReadAfter" class="btn btn-ghost btn-sm">Readback</button>
-            </div>
-            <pre id="rawOut" class="raw-out" aria-live="polite">Noch keine Diagnose ausgeführt.</pre>
-          </div>
-        </details>
-
-        <details class="acc" id="infoDetails">
-          <summary>Protokoll- &amp; Sicherheitshinweise</summary>
-          <div class="acc-body">
-            <ul class="fine-list">
-              <li>Alle Bluetooth-Daten verarbeiten ausschließlich dein iPhone in Bluefy. Der Server liefert nur statische Dateien aus – keine Cloud, kein Konto, keine Telemetrie.</li>
-              <li>Das Tool erkennt das Protokoll automatisch: klassisches Ninebot-Protokoll (<code>5A A5</code>, Nordic UART) sowie Encryption2 (Gen3 <code>5A B5</code> / Gen2 <code>5A A5</code>) auf dem Ninebot-Custom-Service oder Nordic UART. Bei generischem Werbenamen („KickScooter“) oder nur einem Service werden zuerst die neueren Pfade probiert; der Schlüssel ist dann die Seriennummer aus dem GATT-Namen (<code>0x2A00</code>) bzw. die manuell eingegebene Seriennummer.</li>
-              <li>Jeder Schreibvorgang wird per Readback überprüft. Meldet der Roller einen anderen Wert, gilt der Schritt als fehlgeschlagen.</li>
-              <li>Größte Hürde für 32 km/h auf deutschen E3-Modellen ist die Regionssperre (VCU/Firmware), nicht die reine Registergrenze. Details siehe Abschnitt „Region / Seriennummer“.</li>
-            </ul>
-          </div>
-        </details>
       </section>
 
-      <!-- ============================ LOG ============================ -->
-      <section class="card" id="logCard" aria-labelledby="hLog">
-        <div class="card-head">
-          <div class="card-title"><span class="step-no">06</span><h2 id="hLog">Bluetooth-Protokoll</h2><span id="logCount" class="pill pill-dim">0</span></div>
-          <div class="icon-row">
-            <button type="button" id="btnLogCopy" class="icon-btn" title="Log kopieren" aria-label="Log kopieren">
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 9h10v12H9Zm-4 6V3h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-            <button type="button" id="btnLogDownload" class="icon-btn" title="Log als Datei speichern" aria-label="Log herunterladen">
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-            <button type="button" id="btnLogClear" class="icon-btn" title="Log leeren" aria-label="Log leeren">
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-          </div>
-        </div>
-        <pre id="logView" class="log" aria-live="off"></pre>
+      <section class="card" id="logCard">
+        <div class="card-head"><h2 id="hLog">Log <span id="logCount">0</span></h2></div>
+        <div id="logView"></div>
+        <button type="button" id="btnLogCopy">Kopieren</button>
+        <button type="button" id="btnLogDownload">Download</button>
+        <button type="button" id="btnLogClear">Leeren</button>
       </section>
 
-      <footer class="foot">
-        <p class="foot-ios native-hide"><a href="ios/">📱 iPhone-App für AltStore &amp; Sideloadly herunterladen</a></p>
-        <p><strong>VenoraTuning</strong> · Version 1.0.0 · Kein Produkt von Segway-Ninebot. Alle Marken gehören ihren jeweiligen Inhabern.</p>
-        <p>Nutzung ausschließlich auf Privatgelände und auf eigenes Risiko. Im öffentlichen Straßenverkehr erlischt bei Änderungen an der bauartgenehmigten Höchstgeschwindigkeit die Betriebserlaubnis (ABE); der Versicherungsschutz kann entfallen. Firmware, Region und Bauteilstände können Funktionen einschränken oder verhindern.</p>
-      </footer>
-    </main>
-  </div>
-
-  <!-- ============================ PAIRING OVERLAY ============================ -->
-  <div id="pairOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="pairTitle" hidden>
-    <div class="overlay-card pair-card">
-      <div class="pulse" aria-hidden="true">
-        <span class="pulse-dot"></span>
-      </div>
-      <h3 id="pairTitle">Power-Knopf drücken</h3>
-      <p id="pairText">Drücke <strong>jetzt einmal kurz</strong> den Power-Knopf am Roller, damit die Verbindung bestätigt wird.</p>
-      <div class="pair-serial" id="pairSerial" hidden></div>
-      <div class="countdown"><span id="pairCountdown">60</span><small>s</small></div>
-      <div class="bar"><div id="pairBar" class="bar-fill"></div></div>
-      <p class="fine" id="pairHint">Warte auf Bestätigung des Rollers … Das Fenster schließt sich automatisch, sobald die Verbindung bestätigt ist.</p>
+      <button type="button" id="btnDisconnectLegacy" hidden>Disconnect</button>
+      <span id="hConnectLegacy" hidden></span><span id="hDashLegacy" hidden></span><span id="lg" hidden></span>
     </div>
-  </div>
 
-  <!-- ============================ CONFIRM MODAL ============================ -->
-  <div id="confirmModal" class="overlay" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" hidden>
-    <div class="overlay-card">
-      <h3 id="confirmTitle">Bestätigen</h3>
-      <div id="confirmBody" class="confirm-body"></div>
-      <div class="btn-row btn-row-end">
-        <button type="button" id="confirmCancel" class="btn btn-ghost">Abbrechen</button>
-        <button type="button" id="confirmOk" class="btn btn-danger">Fortfahren</button>
+    <!-- ============================== PAIRING ============================== -->
+    <div id="pairOverlay" class="modal" hidden>
+      <div class="modal-card pair-card">
+        <div class="pair-ring"><span id="pairCountdown">60</span></div>
+        <h3 id="pairTitle">Pairing bestätigen</h3>
+        <p id="pairText">Drücke jetzt einmal kurz den Power-Knopf am Roller.</p>
+        <p id="pairHint" class="hint"></p>
+        <div id="pairSerial" class="pair-serial" hidden></div>
+        <div class="pair-bar"><progress id="pairBar" max="100" value="100"></progress></div>
       </div>
     </div>
-  </div>
 
-  <div id="toasts" class="toasts" aria-live="polite"></div>
+    <!-- ============================== CONFIRM ============================== -->
+    <div id="confirmModal" class="modal" hidden>
+      <div class="modal-card">
+        <h3 id="confirmTitle">Bestätigen</h3>
+        <p id="confirmBody"></p>
+        <div class="modal-actions">
+          <button type="button" id="confirmCancel" class="btn btn-ghost">Abbrechen</button>
+          <button type="button" id="confirmOk" class="btn btn-danger">Fortfahren</button>
+        </div>
+      </div>
+    </div>
 
-  <noscript>
-    <div class="noscript">VenoraTuning benötigt JavaScript. Bitte aktiviere JavaScript in Bluefy und lade die Seite neu.</div>
-  </noscript>
+    <!-- ============================== SHEETS ============================== -->
+    <div id="sheetOverlay" class="sheet-overlay" hidden>
+      <div class="sheet" id="sheet" role="dialog" aria-modal="true">
+        <div class="sheet-grab"></div>
+        <div id="sheetContent"></div>
+      </div>
+    </div>
 
-  <script type="module" src="js/app.js"></script>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+
+    <noscript><div class="noscript">VenoraTuning benötigt JavaScript.</div></noscript>
+
+    <script type="module" src="js/app.js"></script>
 </body>
 </html>

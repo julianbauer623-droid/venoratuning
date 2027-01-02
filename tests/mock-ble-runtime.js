@@ -99,7 +99,7 @@ function installVenoraMock(options) {
       0x7a: 1,
       0x7c: 0,
       0x7d: 0,
-      0x7f: 1,
+      0x7f: 32,
       0x94: 250,
       0x95: 1,
       0xb2: 0,

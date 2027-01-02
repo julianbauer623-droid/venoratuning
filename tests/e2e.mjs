@@ -784,6 +784,92 @@ async function main() {
   await shot('16-no-bluetooth.png');
 
   // =========================================================================
+  // PHASE 5 – Neues Red-Design: Dashboard, Tools, Zero Start, Utilities
+  // =========================================================================
+  console.log('\n[Phase 5] Neues Red-Design: Dashboard, Tools, Zero Start & Utilities');
+  await S('Emulation.setUserAgentOverride', { userAgent: '', acceptLanguage: 'de-DE,de;q=0.9', platform: 'iPhone' });
+  await ev('localStorage.clear()');
+  await navigate('');
+  ok(await isHidden('#homeView') === false, 'Home-Ansicht sichtbar');
+  await sleep(250);
+  await shot('17-home.png', { full: true });
+  await connect();
+  await waitFor(`document.querySelector('#scooterView').hidden === false && document.querySelector('#homeView').hidden === true`, { timeout: 8000, label: 'Scooter-Ansicht nach Verbindung' });
+  await waitFor(`document.querySelector('#nSerial').textContent.trim() === '1TEB2612A00123'`, { timeout: 15000, label: 'Info-Tab SN' });
+  ok((await text('#nRegion')).includes('EU'), 'Info-Tab Region EU');
+  eq(await text('#nDrv'), '2.0.3', 'Info-Tab DRV');
+  await sleep(200);
+  await shot('18-new-info.png', { full: true });
+
+  // Dashboard öffnen
+  await click('#btnOpenDash');
+  await waitFor(`document.querySelector('#panelDash').hidden === false`, { timeout: 5000, label: 'Dashboard-Panel sichtbar' });
+  await waitFor(`document.querySelectorAll('#dashCards .dash-card').length >= 6`, { timeout: 5000, label: 'Dashboard-Karten gerendert' });
+  ok((await text('#dashSpeed')).length > 0, 'Tacho zeigt Wert');
+  ok((await text('#dashPct')).includes('%'), 'Akkustand im Gauge');
+  await sleep(250);
+  await shot('19-new-dashboard.png');
+  // Dashboard-Editor
+  await click('#btnDashEdit');
+  await waitFor(`document.querySelector('#dashEditCard').hidden === false`, { timeout: 4000, label: 'Dashboard-Editor sichtbar' });
+  ok((await ev(`document.querySelector('#selGauge').value`)) === 'dial', 'Gauge-Auswahl Dial');
+  await shot('20-dashboard-edit.png');
+  await click('#btnDashDone');
+  await waitFor(`document.querySelector('#dashEditCard').hidden === true`, { timeout: 4000, label: 'Dashboard-Editor geschlossen' });
+
+  // Tools-Tab + Zero Start
+  await ev(`document.querySelector('.sc-tab[data-tab="tools"]').click()`);
+  await waitFor(`document.querySelector('#panelTools').hidden === false`, { timeout: 4000, label: 'Tools-Panel sichtbar' });
+  await waitFor(`document.querySelector('#valStartSpeed').textContent.includes('km/h')`, { timeout: 6000, label: 'Startgeschwindigkeit angezeigt' });
+  ok((await text('#valSportMax')).includes('km/h'), 'Sport max speed angezeigt');
+  await sleep(200);
+  await shot('21-tools.png', { full: true });
+  await click('#btnZeroStart');
+  await waitFor(`!document.querySelector('#sheetOverlay').hidden && /Zero Start bestätigt/.test(document.querySelector('#sheetContent').textContent)`, { timeout: 20000, label: 'Zero-Start-Ergebnis' });
+  eq((await snap()).regs[0x7f], 0, 'Mock: 0x7F = 0 (Zero Start)');
+  await sleep(200);
+  await shot('22-zero-start-ok.png');
+  await ev(`document.querySelector('#sheetContent [data-close-sheet]').click()`);
+  await waitFor(`document.querySelector('#sheetOverlay').hidden === true`, { timeout: 4000, label: 'Sheet geschlossen' });
+
+  // Regler ändern + speichern (Sport 30, Drive 25, Start 0.0, Cruise ein)
+  await ev(`(() => {
+    const setRange = (id, v) => { const el = document.querySelector(id); el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); };
+    setRange('#rngSportMax', 30); setRange('#rngDriveMax', 25); setRange('#rngStartSpeed', 0);
+    document.querySelector('#tglCruise').click();
+  })()`);
+  await waitFor(`document.querySelector('#btnSaveConfig').disabled === false`, { timeout: 4000, label: 'Speichern-Button aktiv' });
+  await click('#btnSaveConfig');
+  await waitFor(`!document.querySelector('#sheetOverlay').hidden && /Einstellungen gespeichert/.test(document.querySelector('#sheetContent').textContent)`, { timeout: 30000, label: 'Einstellungen bestätigt' });
+  s = await snap();
+  eq(s.regs[0x64], 300, 'Sport max speed: 0x64 = 300');
+  eq(s.regs[0x63], 250, 'Drive max speed: 0x63 = 250');
+  eq(s.regs[0x7f], 0, 'Start speed: 0x7F = 0');
+  eq(s.regs[0x7c], 1, 'Cruise control: 0x7C = 1');
+  ok((await text('#sheetContent')).includes('Readback'), 'Speichern-Sheet nennt Readback');
+  await shot('23-settings-saved.png');
+  await ev(`document.querySelector('#sheetContent [data-close-sheet]').click()`);
+
+  // Utilities-Sheet + Region-Sheet (nicht schreiben, nur UI)
+  await click('#btnUtilities');
+  await waitFor(`!document.querySelector('#sheetOverlay').hidden && /Utilities/.test(document.querySelector('#sheetContent').textContent)`, { timeout: 4000, label: 'Utilities-Sheet' });
+  await ev(`document.querySelector('[data-util="region"]').click()`);
+  await waitFor(`/Change region/.test(document.querySelector('#sheetContent').textContent)`, { timeout: 4000, label: 'Region-Sheet' });
+  ok((await ev(`document.querySelectorAll('[data-region]').length`)) >= 3, 'Regionsoptionen vorhanden');
+  await shot('24-region-sheet.png');
+  await ev(`document.querySelector('#sheetContent [data-close-sheet]').click()`);
+
+  // Info: Device details
+  await ev(`document.querySelector('.sc-tab[data-tab="info"]').click()`);
+  await click('#btnDeviceDetails');
+  await waitFor(`/Device details/.test(document.querySelector('#sheetContent').textContent)`, { timeout: 4000, label: 'Device-details-Sheet' });
+  ok((await text('#sheetContent')).includes('e3_DRV_AT32F415CxT7'), 'Device details zeigt DRV-Board');
+  await shot('25-device-details.png');
+  await ev(`document.querySelector('#sheetContent [data-close-sheet]').click()`);
+  await click('#btnDisconnect');
+  await waitFor(`window.__VENORA_APP__.state.connected === false && document.querySelector('#homeView').hidden === false`, { timeout: 10000, label: 'nach Phase 5 getrennt' });
+
+  // =========================================================================
   // Konsole / Fehler
   // =========================================================================
   console.log('\n[Abschluss] Konsole & Fehler');

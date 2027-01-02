@@ -95,7 +95,149 @@ export async function readTelemetry(session) {
   t.fwBms = fmtVersion(await readU16Safe(session, ctrl, E3_REGS.fwBms.index));
   t.fwBle = fmtVersion(await readU16Safe(session, ctrl, E3_REGS.fwBle.index));
 
+  // Erweiterte Einstellungen / Diagnose (jeweils einzeln abgesichert)
+  t.startSpeedRaw = await readU16Safe(session, ctrl, 0x7f);
+  t.tcs = await readU16Safe(session, ctrl, 0xf3);
+  t.cruise = await readU16Safe(session, ctrl, 0x7c);
+  t.singleMileageKm = await readU16Safe(session, ctrl, 0xb9);
+  t.runningTimeSec = await readU16Safe(session, ctrl, 0x3b);
+  t.lockFlag = await readU16Safe(session, ctrl, 0x70);
+
+  // BMS (E3-Board 0x07, Fallback klassisch 0x22). 0-Werte gelten als „nicht verfügbar“.
+  t.bmsSoc = null;
+  t.bmsVoltageV = null;
+  t.bmsCurrentA = null;
+  for (const b of [BOARD.BMS, BOARD.BMS_CLASSIC]) {
+    try {
+      const rawSoc = await session.readReg(b, E3_REGS.bmsSoc.index, 2, { timeoutMs: 1400, retries: 0 });
+      if (rawSoc && rawSoc.length >= 2) {
+        const v = u16le(rawSoc);
+        if (v > 0 && v <= 100) {
+          t.bmsSoc = v;
+          try {
+            const rawV = await session.readReg(b, E3_REGS.bmsVoltage.index, 4, { timeoutMs: 1400, retries: 0 });
+            if (rawV && rawV.length >= 4) {
+              const mv = rawV[0] | (rawV[1] << 8) | (rawV[2] << 16) | ((rawV[3] << 24) >>> 0);
+              if (mv > 0) t.bmsVoltageV = Math.round(mv * 0.01 * 100) / 100;
+            }
+            const rawA = await session.readReg(b, E3_REGS.bmsCurrent.index, 2, { timeoutMs: 1400, retries: 0 });
+            if (rawA && rawA.length >= 2) {
+              const a = u16le(rawA);
+              const signed = a & 0x8000 ? a - 0x10000 : a;
+              t.bmsCurrentA = Math.round(signed * 0.01 * 100) / 100;
+            }
+          } catch {
+            // optionale BMS-Details
+          }
+          break;
+        }
+      }
+    } catch {
+      // BMS nicht erreichbar – nächsten Fallback probieren
+    }
+  }
+
   return t;
+}
+
+// ---------------------------------------------------------------------------
+// Einstellungen schreiben (nur mit echtem Readback)
+// ---------------------------------------------------------------------------
+
+/** Grobe Plausibilitätsgrenzen für Startgeschwindigkeit (0,0–5,0 km/h). */
+export const START_SPEED_MAX_KMH = 5;
+
+/** Rechnet den Rohwert von 0x7F in km/h um (Zehntel oder ganze km/h, je nach Gerät). */
+export function startSpeedRawToKmh(raw) {
+  if (raw == null || raw < 0) return null;
+  return raw > 10 ? Math.round((raw / 10) * 10) / 10 : raw;
+}
+
+/** Entscheidet anhand des gelesenen Rohwerts, ob 0x7F in Zehntel- oder ganzen km/h zählt. */
+export function startSpeedScale(raw) {
+  return raw != null && raw > 0 && raw <= 10 ? 1 : 10;
+}
+
+/**
+ * Schreibt die Motor-Startgeschwindigkeit (0x7F) und prüft sie per Readback.
+ * 0,0 km/h entspricht „Zero Start“. Lehnt die Firmware den Wert ab (z. B. weil
+ * intern ein Minimum von 3,2 km/h gilt), wird das ehrlich als Fehler gemeldet.
+ */
+export async function runStartSpeedWrite(session, targetKmh, { onStep = null } = {}) {
+  const steps = [];
+  const push = (step) => {
+    steps.push(step);
+    if (onStep) onStep(step, steps);
+    return step;
+  };
+  const cleanTarget = Math.max(0, Math.min(START_SPEED_MAX_KMH, Math.round(Number(targetKmh) * 10) / 10));
+  if (!Number.isFinite(cleanTarget)) throw new Error('Ungültige Startgeschwindigkeit.');
+
+  let beforeRaw = null;
+  try {
+    beforeRaw = await readU16Safe(session, BOARD.CTRL, 0x7f);
+  } catch {
+    beforeRaw = null;
+  }
+  const scale = startSpeedScale(beforeRaw);
+  const targetRaw = Math.round(cleanTarget * scale);
+  const beforeKmh = startSpeedRawToKmh(beforeRaw);
+  push({
+    label: 'Startgeschwindigkeit lesen (0x7F)',
+    status: beforeRaw == null ? 'warn' : 'ok',
+    detail: beforeRaw == null ? 'Register lieferte keine Antwort.' : `Vorher: Rohwert ${beforeRaw} (${beforeKmh ?? '?'} km/h)`,
+  });
+
+  const payload = new Uint8Array([targetRaw & 0xff, (targetRaw >> 8) & 0xff]);
+  try {
+    await session.writeReg(BOARD.CTRL, 0x7f, payload, { mode: 'nr', settleMs: 240 });
+    push({
+      label: 'Startgeschwindigkeit schreiben (0x7F, writeNR)',
+      status: 'ok',
+      detail: `Gesendet: ${cleanTarget.toFixed(1)} km/h (Rohwert ${targetRaw})`,
+    });
+  } catch (e) {
+    push({ label: 'Startgeschwindigkeit schreiben (0x7F, writeNR)', status: 'fail', detail: `Senden fehlgeschlagen: ${e.message}` });
+    return { success: false, targetKmh: cleanTarget, targetRaw, beforeRaw, afterRaw: null, afterKmh: beforeKmh, steps };
+  }
+
+  await sleep(260);
+  let afterRaw = null;
+  try {
+    afterRaw = await readU16Safe(session, BOARD.CTRL, 0x7f);
+  } catch {
+    afterRaw = null;
+  }
+  const afterKmh = startSpeedRawToKmh(afterRaw);
+  push({
+    label: 'Readback (0x7F)',
+    status: afterRaw == null ? 'fail' : afterRaw === targetRaw ? 'ok' : 'fail',
+    detail: afterRaw == null ? 'Keine Antwort auf Readback.' : `Zurückgelesen: Rohwert ${afterRaw} (${afterKmh ?? '?'} km/h)`,
+  });
+
+  const success = afterRaw != null && afterRaw === targetRaw;
+  return { success, targetKmh: cleanTarget, targetRaw, beforeRaw, afterRaw, beforeKmh, afterKmh, steps };
+}
+
+/** Schreibt ein U16-Register (writeNR) und liest es anschließend zurück. */
+export async function writeU16Reg(session, index, value, { board = BOARD.CTRL, label = '', timeoutMs = 1800 } = {}) {
+  const v = value & 0xffff;
+  const payload = new Uint8Array([v & 0xff, (v >> 8) & 0xff]);
+  await session.writeReg(board, index, payload, { mode: 'nr', settleMs: 220 });
+  await sleep(180);
+  const raw = await session.readReg(board, index, 2, { timeoutMs, retries: 1 });
+  const got = raw && raw.length >= 2 ? u16le(raw) : null;
+  return { success: got === v, sent: v, readback: got, label, index };
+}
+
+/** Schreibt ein U8-Register (writeNR) und liest es anschließend als U16 zurück. */
+export async function writeU8Reg(session, index, value, { board = BOARD.CTRL, label = '', timeoutMs = 1800 } = {}) {
+  const v = value & 0xff;
+  await session.writeReg(board, index, new Uint8Array([v]), { mode: 'nr', settleMs: 220 });
+  await sleep(180);
+  const raw = await session.readReg(board, index, 2, { timeoutMs, retries: 1 });
+  const got = raw && raw.length >= 1 ? (raw.length >= 2 ? u16le(raw) : raw[0]) : null;
+  return { success: got === v, sent: v, readback: got, label, index };
 }
 
 /** Leichtes Polling nur für die Live-Kacheln (schneller als readTelemetry). */

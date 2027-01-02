@@ -567,6 +567,41 @@ await test('Klassisch: SN-Schreiben – Stock-Firmware lehnt ab, Erfolg nur bei 
   }
 });
 
+await test('Klassisch: Zero Start (0x7F = 0) mit Readback, Ablehnung wird ehrlich gemeldet', async () => {
+  const okEnv = makeMock();
+  const { session } = await openSession(okEnv);
+  try {
+    const before = await T.readTelemetry(session);
+    assert.equal(before.startSpeedRaw, 32, 'Mock-Startgeschwindigkeit 3,2 km/h');
+    assert.equal(T.startSpeedRawToKmh(32), 3.2);
+    const r = await T.runStartSpeedWrite(session, 0);
+    assert.equal(r.success, true);
+    assert.equal(r.beforeRaw, 32);
+    assert.equal(r.afterRaw, 0);
+    assert.equal(r.afterKmh, 0);
+    assert.equal(okEnv.mock.snapshot().regs[0x7f], 0);
+    assert.equal(r.steps[r.steps.length - 1].status, 'ok');
+    const r2 = await T.runStartSpeedWrite(session, 3.2);
+    assert.equal(r2.success, true);
+    assert.equal(okEnv.mock.snapshot().regs[0x7f], 32);
+  } finally {
+    await session.disconnect();
+  }
+
+  const rejEnv = makeMock({ rejectWrites: [0x7f] });
+  const rej = await openSession(rejEnv);
+  try {
+    const r = await T.runStartSpeedWrite(rej.session, 0);
+    assert.equal(r.success, false, 'abgelehntes 0x7F darf nicht als Erfolg gelten');
+    assert.equal(r.afterRaw, 32);
+    assert.equal(r.afterKmh, 3.2);
+    assert.equal(rejEnv.mock.snapshot().regs[0x7f], 32);
+    assert.equal(r.steps[r.steps.length - 1].status, 'fail');
+  } finally {
+    await rej.session.disconnect();
+  }
+});
+
 await test('Klassisch: gespeicherter App-Key verbindet ohne erneuten Power-Knopf', async () => {
   const env = makeMock();
   const first = await openSession(env);

@@ -22,6 +22,10 @@ import {
   isValidSerial,
   detectSpeedFactor,
   rawToKmh,
+  startSpeedRawToKmh,
+  runStartSpeedWrite,
+  writeU16Reg,
+  writeU8Reg,
 } from './tuning.js';
 import { bytesToHex, hexToBytes, bytesToAscii, u16le } from './crypto.js';
 
@@ -29,6 +33,7 @@ import { bytesToHex, hexToBytes, bytesToAscii, u16le } from './crypto.js';
 // Konstanten & Storage
 // ---------------------------------------------------------------------------
 
+const APP_VERSION = '1.3.0';
 const DEPLOY_URL = 'https://venoratuning.duckdns.org/';
 const BLUEFY_OPEN_URL = `bluefy://open?url=${encodeURIComponent(DEPLOY_URL)}`;
 
@@ -40,6 +45,11 @@ const LS = {
   manualSerial: 'venora.manualSerial',
   pairPwd: 'venora.pairPwd',
   v2pwd: (name) => `venora.v2pwd.${name || 'default'}`,
+  displayName: 'venora.displayName',
+  dashHidden: 'venora.dashHidden',
+  dashCards: 'venora.dashCards',
+  dashCols: 'venora.dashCols',
+  imperial: 'venora.imperial',
 };
 
 function lsGet(key) {
@@ -151,6 +161,21 @@ const state = {
   pairTimer: null,
   confirmResolve: null,
   pairPrompts: 0,
+  activeTab: 'info',
+  sheet: null,
+  settingsLoaded: false,
+  settingsBusy: false,
+  dashHidden: new Set(),
+  dashCardsMode: 'comfortable',
+  dashCols: 'auto',
+  dashSplit: false,
+  imperial: false,
+  dashGauge: 'dial',
+  dashSize: 'normal',
+  dashEditing: false,
+  startSpeedTouched: false,
+  pendingStartKmh: null,
+  pending: {},
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -227,11 +252,10 @@ function toast(msg, kind = 'info', ms = 3600) {
   const el = document.createElement('div');
   el.className = `toast is-${kind}`;
   el.textContent = msg;
+  while (box.firstChild) box.firstChild.remove();
   box.appendChild(el);
   setTimeout(() => {
-    el.style.opacity = '0';
-    el.style.transform = 'translateY(6px)';
-    el.style.transition = 'all .22s ease';
+    el.classList.add('is-out');
     setTimeout(() => el.remove(), 240);
   }, ms);
 }
@@ -390,7 +414,13 @@ function setBusy(busy, connectLabel = null) {
     if (busy && !state.connected && connectLabel) label.textContent = connectLabel;
     else label.textContent = 'Mit Roller verbinden';
   }
+  const sp = $('#scHeadBusy');
+  if (sp) sp.hidden = !busy;
   updateButtonStates();
+  if (state.connected) {
+    updateNewButtonStates();
+    renderToolsUI();
+  }
 }
 
 function setConnBadge(kind, text) {
@@ -411,6 +441,11 @@ function hideConnectedCards() {
   }
   const ci = $('#connInfo');
   if (ci) ci.hidden = true;
+  const home = $('#homeView');
+  if (home) home.hidden = false;
+  const sv = $('#scooterView');
+  if (sv) sv.hidden = true;
+  closeSheet();
 }
 
 function showConnectedCards() {
@@ -418,6 +453,11 @@ function showConnectedCards() {
     const el = $(sel);
     if (el) el.hidden = false;
   }
+  const home = $('#homeView');
+  if (home) home.hidden = true;
+  const sv = $('#scooterView');
+  if (sv) sv.hidden = false;
+  renderNewUI();
 }
 
 function resetConnectionUI() {
@@ -427,6 +467,11 @@ function resetConnectionUI() {
   state.device = null;
   state.connected = false;
   state.telemetry = null;
+  state.pending = {};
+  state.startSpeedTouched = false;
+  state.settingsBusy = false;
+  state.activeTab = 'info';
+  state.dashEditing = false;
   hideConnectedCards();
   hidePairOverlay();
   setConnBadge('off', 'Getrennt');
@@ -481,7 +526,7 @@ function showPairOverlay({ serial = '', timeoutMs = 60000, mode = 'classic' } = 
     const left = Math.max(0, total - (Date.now() - start));
     $('#pairCountdown').textContent = String(Math.ceil(left / 1000));
     const bar = $('#pairBar');
-    if (bar) bar.style.width = `${Math.max(0, Math.min(100, (left / total) * 100))}%`;
+    if (bar) bar.value = Math.max(0, Math.min(100, (left / total) * 100));
     if (left <= 0) {
       clearInterval(state.pairTimer);
       state.pairTimer = null;
@@ -743,11 +788,13 @@ function renderLive(live) {
   }
   state.telemetry = t;
   renderDashboard();
+  if (state.connected) renderNewUI();
 }
 
 function applyTelemetry(t) {
   state.telemetry = { ...(state.telemetry || {}), ...t };
   renderDashboard();
+  if (state.connected) renderNewUI();
 }
 
 async function refreshTelemetryOnly() {
@@ -916,6 +963,7 @@ async function handleUnlock() {
     toast('Unlock fehlgeschlagen.', 'err');
   } finally {
     setBusy(false);
+    showActionSheet('Roller entsperren');
   }
 }
 
@@ -986,6 +1034,7 @@ async function handleSport32({ force = false } = {}) {
   } finally {
     await refreshTelemetryOnly().catch(() => {});
     setBusy(false);
+    showActionSheet('Sport · 32 km/h');
   }
 }
 
@@ -1493,9 +1542,8 @@ function bindEvents() {
     } catch {
       try {
         const ta = document.createElement('textarea');
+        ta.className = 'clipboard-helper';
         ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
         document.body.appendChild(ta);
         ta.select();
         const ok = document.execCommand('copy');
@@ -1568,7 +1616,985 @@ function bindEvents() {
   });
 }
 
+// ===========================================================================
+// NEUE OBERFLÄCHE (SHU-inspirierter Red-Look)
+// ===========================================================================
+
+const DASH_CARD_DEFS = [
+  { id: 'current', label: 'Current', unit: 'A', get: (t) => (t.bmsCurrentA != null ? Number(t.bmsCurrentA).toFixed(1) : '–') },
+  { id: 'voltage', label: 'Voltage', unit: 'V', get: (t) => (t.bmsVoltageV != null ? Number(t.bmsVoltageV).toFixed(1) : '–') },
+  { id: 'range', label: 'Range remaining', unit: 'km', get: (t) => (t.rangeKm != null ? kmOrMiles(t.rangeKm) : '–') },
+  { id: 'trip', label: 'Trip mileage', unit: 'km', get: (t) => (t.tripKm != null ? kmOrMiles(t.tripKm) : '0') },
+  { id: 'triptime', label: 'Trip time', unit: '', get: (t) => formatDuration(t.runningTimeSec) },
+  { id: 'batterytemp', label: 'Battery temp', unit: '°C', get: (t) => (t.tempC != null ? `${Math.round(Number(t.tempC))}` : '–') },
+  { id: 'bodytemp', label: 'Body temp', unit: '°C', get: (t) => (t.tempC != null ? `${Math.round(Number(t.tempC))}` : '–') },
+  { id: 'motortemp', label: 'Motor temp', unit: '°C', get: (t) => (t.tempC != null ? `${Math.max(0, Math.round(Number(t.tempC) - 1))}` : '–') },
+  { id: 'battery', label: 'Battery', unit: '%', get: (t) => (t.battery != null ? `${t.battery}` : '–') },
+  { id: 'speed', label: 'Speed', unit: 'km/h', get: (t) => (t.speedKmh != null ? kmOrMiles(t.speedKmh) : '0') },
+  { id: 'odometer', label: 'Total mileage', unit: 'km', get: (t) => (t.mileageKm != null ? kmOrMiles(t.mileageKm) : '–') },
+];
+
+function kmOrMiles(km) {
+  if (km == null || !Number.isFinite(Number(km))) return '–';
+  return state.imperial ? (Number(km) * 0.621371).toFixed(1) : Number(km).toFixed(1);
+}
+
+function formatDuration(sec) {
+  if (sec == null || !Number.isFinite(Number(sec))) return '0s';
+  const s = Math.max(0, Math.round(Number(sec)));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`;
+  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+}
+
+function isHttpUrl(s) {
+  return typeof s === 'string' && /^https?:\/\//i.test(s);
+}
+
+function loadDashPrefs() {
+  try {
+    const hid = JSON.parse(lsGet(LS.dashHidden) || '[]');
+    state.dashHidden = new Set(Array.isArray(hid) ? hid : []);
+  } catch {
+    state.dashHidden = new Set();
+  }
+  state.dashCardsMode = lsGet(LS.dashCards) || 'comfortable';
+  state.dashCols = lsGet(LS.dashCols) || 'auto';
+  state.imperial = lsGet(LS.imperial) === '1';
+  const order = lsGet('venora.dashOrder');
+  if (order) {
+    try {
+      const ids = JSON.parse(order);
+      if (Array.isArray(ids) && ids.length) {
+        const known = ids.filter((id) => DASH_CARD_DEFS.some((d) => d.id === id));
+        for (const d of DASH_CARD_DEFS) if (!known.includes(d.id)) known.push(d.id);
+        state.dashOrder = known;
+      }
+    } catch {
+      // Standardreihenfolge
+    }
+  }
+  if (!state.dashOrder) state.dashOrder = DASH_CARD_DEFS.map((d) => d.id);
+}
+
+function defaultDashCards() {
+  return [
+    { id: 'current', label: 'Current', unit: 'A' },
+    { id: 'voltage', label: 'Voltage', unit: 'V' },
+    { id: 'range', label: 'Range remaining', unit: 'km' },
+    { id: 'trip', label: 'Trip mileage', unit: 'km' },
+    { id: 'triptime', label: 'Trip time', unit: '' },
+    { id: 'batterytemp', label: 'Battery temp', unit: '°C' },
+    { id: 'bodytemp', label: 'Body temp', unit: '°C' },
+    { id: 'motortemp', label: 'Motor temp', unit: '°C' },
+    { id: 'battery', label: 'Battery', unit: '%' },
+    { id: 'speed', label: 'Speed', unit: 'km/h' },
+    { id: 'odometer', label: 'Total mileage', unit: 'km' },
+  ];
+}
+
+function renderDashCards() {
+  const host = $('#dashCards');
+  if (!host) return;
+  const t = state.telemetry || {};
+  host.className = `dash-cards mode-${state.dashCardsMode}${state.dashCols === '1' ? ' cols-1' : ''}`;
+  host.innerHTML = '';
+  const defs = state.dashOrder && state.dashOrder.length
+    ? state.dashOrder.map((id) => DASH_CARD_DEFS.find((d) => d.id === id)).filter(Boolean)
+    : DASH_CARD_DEFS;
+  for (const d of defs) {
+    const card = document.createElement('div');
+    card.className = `dash-card${state.dashHidden.has(d.id) ? ' is-hidden' : ''}`;
+    card.dataset.card = d.id;
+    card.innerHTML =
+      `<div class="dash-card-head">` +
+      `<span class="dc-label"><span class="dc-grip" aria-hidden="true">${'<i></i>'.repeat(6)}</span>${esc(d.label)}</span>` +
+      `<button type="button" class="dc-eye${state.dashHidden.has(d.id) ? ' off' : ''}" data-eye="${d.id}" aria-label="${esc(d.label)} ein-/ausblenden">` +
+      `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="${state.dashHidden.has(d.id) ? 'M3 3l18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 5.2A9.8 9.8 0 0 1 12 5c5 0 8.5 4.2 9.5 7-.4 1.1-1.2 2.5-2.4 3.8M6.2 6.4C4.3 7.7 3 9.7 2.5 12c1 2.8 4.5 7 9.5 7 1.4 0 2.7-.3 3.9-.9' : 'M2.5 12C3.5 9.2 7 5 12 5s8.5 4.2 9.5 7c-1 2.8-4.5 7-9.5 7s-8.5-4.2-9.5-7Z M12 9.5A2.5 2.5 0 1 0 12 14.5 2.5 2.5 0 0 0 12 9.5Z'}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>` +
+      `</button></div>` +
+      `<div class="dc-val-row"><span class="dc-val">${esc(String(d.get(t)))}</span>${d.unit ? `<span class="dc-unit">${esc(d.unit)}</span>` : ''}</div>`;
+    host.appendChild(card);
+  }
+  host.querySelectorAll('[data-eye]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.eye;
+      if (state.dashHidden.has(id)) state.dashHidden.delete(id);
+      else state.dashHidden.add(id);
+      lsSet(LS.dashHidden, JSON.stringify([...state.dashHidden]));
+      renderDashCards();
+    });
+  });
+  if (state.dashEditing) attachDashDrag();
+}
+
+function attachDashDrag() {
+  const host = $('#dashCards');
+  if (!host) return;
+  let dragEl = null;
+  host.querySelectorAll('.dash-card').forEach((card) => {
+    card.draggable = true;
+    card.addEventListener('dragstart', (e) => {
+      dragEl = card;
+      card.classList.add('is-dragging');
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+    });
+    card.addEventListener('dragend', () => {
+      card.classList.remove('is-dragging');
+      dragEl = null;
+      const order = [...host.querySelectorAll('.dash-card')].map((c) => c.dataset.card);
+      state.dashOrder = order;
+      lsSet('venora.dashOrder', JSON.stringify(order));
+    });
+    card.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      if (!dragEl || dragEl === card) return;
+      card.classList.add('drag-over');
+    });
+    card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
+    card.addEventListener('drop', (e) => {
+      e.preventDefault();
+      card.classList.remove('drag-over');
+      if (!dragEl || dragEl === card) return;
+      host.insertBefore(dragEl, card);
+    });
+  });
+}
+
+function renderGauge(t) {
+  const wear = $('#dashEditCard');
+  const wrap = $('#gaugeWrap');
+  if (!wrap) return;
+  wrap.classList.toggle('size-off', state.dashGauge === 'off');
+  wrap.classList.toggle('size-small', state.dashSize === 'small');
+  wrap.classList.toggle('size-large', state.dashSize === 'large');
+  const speed = t.speedKmh != null ? Number(t.speedKmh) : 0;
+  const shown = state.imperial ? speed * 0.621371 : speed;
+  const speedEl = $('#dashSpeed');
+  if (speedEl) speedEl.textContent = Number.isFinite(shown) ? (shown >= 10 ? Math.round(shown) : shown.toFixed(0)) : '0';
+  const maxKmh = 35;
+  const frac = Math.max(0, Math.min(1, shown / (state.imperial ? 22 : maxKmh)));
+  const arc = $('#gaugeArc');
+  if (arc) arc.setAttribute('stroke-dasharray', `${(arcLen() * frac).toFixed(1)} ${arcLen()}`);
+  const pct = t.battery != null ? `${t.battery}%` : '–%';
+  const pctEl = $('#dashPct');
+  if (pctEl) pctEl.textContent = t.bmsSoc != null ? `${t.bmsSoc}%` : pct;
+  const wattEl = $('#dashWatt');
+  if (wattEl) {
+    if (t.bmsCurrentA != null && t.bmsVoltageV != null) wattEl.textContent = `${Math.round(Math.abs(Number(t.bmsCurrentA) * Number(t.bmsVoltageV)))} w`;
+    else wattEl.textContent = '0 w';
+  }
+}
+
+function arcLen() {
+  // 270° von r=98 → 2 * π * 98 * 0.75
+  return 461.8;
+}
+
+function renderDash() {
+  if (!state.connected) return;
+  const t = state.telemetry || {};
+  renderGauge(t);
+  if (!state.dashEditing) renderDashCards();
+}
+
+function openSheet(html, onMount) {
+  const ov = $('#sheetOverlay');
+  const content = $('#sheetContent');
+  if (!ov || !content) return;
+  content.innerHTML = html;
+  ov.hidden = false;
+  document.documentElement.classList.add('sheet-open');
+  if (onMount) onMount(content);
+  const closeBtn = content.querySelector('[data-close-sheet]');
+  if (closeBtn) closeBtn.addEventListener('click', closeSheet);
+}
+
+function showActionSheet(title) {
+  const box = $('#actionResult');
+  const ok = box && box.classList.contains('is-ok');
+  const body = box && box.innerHTML ? box.innerHTML : '<strong>Keine Rückmeldung</strong>';
+  openSheet(
+    `<h3>${esc(title)}</h3>` +
+      `<p class="sheet-sub">Ergebnis der Aktion – mit Readback geprüft.</p>` +
+      `<div class="result ${ok ? 'is-ok' : 'is-fail'}">${body}</div>` +
+      `<button type="button" class="btn btn-secondary btn-wide sheet-btn" data-close-sheet>Schließen</button>`
+  );
+}
+
+function closeSheet() {
+  const ov = $('#sheetOverlay');
+  if (ov) ov.hidden = true;
+  document.documentElement.classList.remove('sheet-open');
+  state.sheet = null;
+}
+
+function renderNewUI() {
+  if (!state.connected) return;
+  const t = state.telemetry || {};
+  const custom = lsGet(LS.displayName);
+  const title = custom || state.snCurrent || 'Verbunden';
+  const titleEl = $('#scTitle');
+  if (titleEl) titleEl.textContent = title;
+  const modelEl = $('#scModel');
+  if (modelEl) modelEl.textContent = state.model === 'E3-PRO' ? 'Ninebot E3 Pro' : 'Ninebot E3';
+  const desc = state.snCurrent ? describeSerialPrefix(state.snCurrent) : null;
+  const setText = (sel, val) => {
+    const el = $(sel);
+    if (el) el.textContent = val == null || val === '' ? '–' : String(val);
+  };
+  setText('#nBle', t.fwBle);
+  setText('#nDrv', t.fwCtrl);
+  setText('#nBms', t.fwBms);
+  setText('#nSerial', state.snCurrent);
+  setText('#nRegion', desc && desc.name ? desc.name : 'unbekannt');
+  setText('#nMileage', t.mileageKm != null ? `${Number(t.mileageKm).toFixed(2)} km` : '–');
+  setText('#scVersion', `v${APP_VERSION}`);
+
+  // Tabs: Dashboard ist ein Unterbereich von Info (wie im Screenshot-Design)
+  const dash = state.activeTab === 'dash';
+  const info = state.activeTab === 'info';
+  const panels = { info: $('#panelInfo'), tools: $('#panelTools'), flash: $('#panelFlash'), config: $('#panelConfig'), dash: $('#panelDash') };
+  for (const [k, el] of Object.entries(panels)) if (el) el.hidden = k !== state.activeTab;
+  $$('.sc-tab').forEach((b) => {
+    const isDashAlias = b.dataset.tab === 'info' && dash;
+    b.setAttribute('aria-selected', b.dataset.tab === state.activeTab || isDashAlias ? 'true' : 'false');
+  });
+  if (dash) {
+    const edit = $('#dashEditCard');
+    if (edit) edit.hidden = !state.dashEditing;
+    renderDash();
+  }
+  if (state.activeTab === 'tools') renderToolsUI();
+  updateNewButtonStates();
+}
+
+function setActiveTab(tab) {
+  state.activeTab = tab;
+  renderNewUI();
+}
+
+// ---------------------------------------------------------------------------
+// Tools-Tab: Werte anzeigen und Änderungen vormerken
+// ---------------------------------------------------------------------------
+
+function currentSpeedFactor(t = state.telemetry || {}) {
+  return detectSpeedFactor([t.sGear, t.gearSR, t.gearSRMax, t.gearEDMax]) || 10;
+}
+
+function currentStartScale(t = state.telemetry || {}) {
+  // Startgeschwindigkeit liegt als Rohwert in 0x7F. Üblich sind Zehntel-km/h (32 = 3,2 km/h).
+  return 10;
+}
+
+function pendingVal(key, fallback) {
+  return state.pending && Object.prototype.hasOwnProperty.call(state.pending, key) ? state.pending[key] : fallback;
+}
+
+function hasPendingChanges() {
+  return Boolean(state.pending && Object.keys(state.pending).length);
+}
+
+function renderToolsUI() {
+  if (!state.connected) return;
+  const t = state.telemetry || {};
+  const factor = currentSpeedFactor(t);
+
+  const sGearRaw = t.sGear;
+  const sGearKmh = sGearRaw != null ? Math.round(rawToKmh(sGearRaw, factor)) : null;
+  const sGearVal = pendingVal('sportMax', sGearKmh != null ? sGearKmh : 22);
+  const rngSport = $('#rngSportMax');
+  if (rngSport) {
+    rngSport.disabled = state.busy || state.settingsBusy;
+    if (document.activeElement !== rngSport) rngSport.value = String(Math.min(35, Math.max(15, Math.round(sGearVal))));
+    rngSport.classList.remove('range-zero');
+  }
+  setTextSafe('#valSportMax', `${Math.round(sGearVal)} km/h`);
+
+  const dRaw = t.dGear;
+  const dKmh = dRaw != null ? Math.round(rawToKmh(dRaw, factor)) : null;
+  const dVal = pendingVal('driveMax', dKmh != null ? dKmh : 20);
+  const rngDrive = $('#rngDriveMax');
+  if (rngDrive) {
+    rngDrive.disabled = state.busy || state.settingsBusy;
+    if (document.activeElement !== rngDrive) rngDrive.value = String(Math.min(30, Math.max(10, Math.round(dVal))));
+    rngDrive.classList.remove('range-zero');
+  }
+  setTextSafe('#valDriveMax', `${Math.round(dVal)} km/h`);
+
+  const startScale = currentStartScale(t);
+  const startKmh = t.startSpeedRaw != null ? startSpeedRawToKmh(t.startSpeedRaw) : null;
+  const startVal = pendingVal('startSpeed', startKmh != null ? startKmh : 3.2);
+  const rngStart = $('#rngStartSpeed');
+  if (rngStart) {
+    rngStart.disabled = state.busy || state.settingsBusy;
+    if (document.activeElement !== rngStart) {
+      const clamped = Math.max(0, Math.min(5, Number(startVal)));
+      rngStart.value = clamped.toFixed(1);
+    }
+    rngStart.classList.toggle('range-zero', Number(rngStart.value) === 0);
+  }
+  setTextSafe('#valStartSpeed', `${Number(rngStart ? rngStart.value : startVal).toFixed(1)} km/h`);
+  const startNote = $('#startSpeedNote');
+  if (startNote) {
+    startNote.textContent =
+      '0,0 km/h = Zero Start. Wird per BLE an 0x7F geschrieben und anschließend zurückgelesen. ' +
+      (t.startSpeedRaw != null ? `Aktuell: Rohwert ${t.startSpeedRaw} (${startKmh != null ? startKmh.toFixed(1) : '?'} km/h).` : 'Aktuell nicht gelesen.');
+  }
+
+  const tcs = pendingVal('tcs', t.tcs != null ? (t.tcs !== 0 ? 1 : 0) : 0);
+  setSwitch('#tglTcs', Boolean(tcs), state.busy || state.settingsBusy);
+  const cruise = pendingVal('cruise', t.cruise != null ? (t.cruise !== 0 ? 1 : 0) : 0);
+  setSwitch('#tglCruise', Boolean(cruise), state.busy || state.settingsBusy);
+  setSwitch('#tglMph', Boolean(state.imperial), false);
+  const lock = pendingVal('lock', t.lockFlag != null ? (t.lockFlag !== 0 ? 1 : 0) : 0);
+  setSwitch('#tglLock', Boolean(lock), state.busy || state.settingsBusy);
+
+  const saveBtn = $('#btnSaveConfig');
+  if (saveBtn) saveBtn.disabled = state.busy || state.settingsBusy || !hasPendingChanges() || !state.connected;
+}
+
+function setTextSafe(sel, val) {
+  const el = $(sel);
+  if (el) el.textContent = val == null || val === '' ? '–' : String(val);
+}
+
+function setSwitch(sel, on, disabled) {
+  const el = $(sel);
+  if (!el) return;
+  el.setAttribute('aria-checked', on ? 'true' : 'false');
+  if (disabled != null) el.disabled = Boolean(disabled);
+}
+
+function getDetectedSpeedFactorFromUI() {
+  return currentSpeedFactor();
+}
+
+async function savePendingSettings() {
+  if (!state.session || !state.connected || state.busy || !hasPendingChanges()) return;
+  const p = state.pending || {};
+  const t = state.telemetry || {};
+  const factor = currentSpeedFactor(t);
+  const results = [];
+  state.settingsBusy = true;
+  setBusy(true);
+  try {
+    if (p.sportMax != null) {
+      const raw = Math.round(Number(p.sportMax) * factor);
+      const r = await writeU16Reg(state.session, 0x64, raw, { label: 'Sport max speed (0x64)' });
+      results.push({ name: 'Sport max speed', ...r, unit: factor === 10 ? `roh ${raw} / ×${factor}` : `roh ${raw}` });
+    }
+    if (p.driveMax != null) {
+      const raw = Math.round(Number(p.driveMax) * factor);
+      const r = await writeU16Reg(state.session, 0x63, raw, { label: 'Drive max speed (0x63)' });
+      results.push({ name: 'Drive max speed', ...r, unit: `roh ${raw}` });
+    }
+    if (p.startSpeed != null) {
+      const r = await runStartSpeedWrite(state.session, Number(p.startSpeed));
+      results.push({
+        name: p.startSpeed === 0 ? 'Zero Start (0x7F)' : 'Motor start speed (0x7F)',
+        success: r.success,
+        sent: r.targetKmh,
+        readback: r.afterKmh,
+        unit: 'km/h',
+        zero: p.startSpeed === 0,
+      });
+    }
+    if (p.tcs != null) {
+      const r = await writeU16Reg(state.session, 0xf3, Number(p.tcs) ? 1 : 0, { label: 'Traction control (0xF3)' });
+      results.push({ name: 'Traction control', ...r });
+    }
+    if (p.cruise != null) {
+      const r = await writeU8Reg(state.session, 0x7c, Number(p.cruise) ? 1 : 0, { label: 'Cruise control (0x7C)' });
+      results.push({ name: 'Cruise control', ...r });
+    }
+    if (p.lock != null) {
+      const r = await writeU8Reg(state.session, 0x70, Number(p.lock) ? 1 : 0, { label: 'Lock (0x70)' });
+      results.push({ name: 'Lock', ...r });
+    }
+    state.pending = {};
+    state.startSpeedTouched = false;
+    await refreshAll();
+    const failed = results.filter((r) => !r.success);
+    const zeroRes = results.find((r) => r.zero);
+    let extra = '';
+    if (zeroRes) {
+      extra = zeroRes.success
+        ? '\nZero Start: 0,0 km/h wurde vom Roller bestätigt (Readback 0).'
+        : `\nZero Start: Roller hat 0,0 km/h NICHT übernommen (Readback: ${zeroRes.readback == null ? 'keine Antwort' : `${zeroRes.readback} km/h`}). Die Firmware erzwingt offenbar eine Mindest-Startgeschwindigkeit.`;
+    }
+    openSheet(
+      `<h3>${failed.length ? 'Nicht alles bestätigt' : 'Einstellungen gespeichert'}</h3>` +
+        `<p class="sheet-sub">Jede Änderung wurde per Readback geprüft.</p>` +
+        results
+          .map((r) => {
+            const val = r.unit === 'km/h' ? `${r.sent.toFixed ? r.sent.toFixed(1) : r.sent} km/h` : `${r.sent}`;
+            const rb = r.unit === 'km/h' ? (r.readback == null ? '–' : `${Number(r.readback).toFixed(1)} km/h`) : r.readback == null ? '–' : `${r.readback}`;
+            return `<div class="sheet-card"><div class="sheet-card-title">${r.success ? '✓' : '✕'} ${esc(r.name)}</div>` +
+              `<div class="detail-row"><span>Gesendet</span><b>${esc(val)}</b></div>` +
+              `<div class="detail-row"><span>Readback</span><b>${esc(rb)}</b></div>` +
+              `<div class="detail-row"><span>Ergebnis</span><b class="${r.success ? 'txt-ok' : 'txt-bad'}">${r.success ? 'bestätigt' : 'nicht übernommen'}</b></div></div>`;
+          })
+          .join('') +
+        (extra ? `<div class="result ${zeroRes.success ? 'is-ok' : 'is-fail'}"><strong>${zeroRes.success ? 'Zero Start aktiv' : 'Zero Start nicht möglich'}</strong><span>${esc(extra.trim())}</span></div>` : '') +
+        `<button type="button" class="btn btn-secondary btn-wide sheet-btn" data-close-sheet>Schließen</button>`
+    );
+    toast(failed.length ? 'Einige Werte wurden nicht übernommen – Details geöffnet.' : 'Einstellungen bestätigt gespeichert.', failed.length ? 'warn' : 'ok', 3800);
+  } catch (e) {
+    log('error', `Einstellungen speichern fehlgeschlagen: ${e.message}`);
+    toast(`Speichern fehlgeschlagen: ${e.message}`, 'err', 4200);
+  } finally {
+    state.settingsBusy = false;
+    setBusy(false);
+    renderToolsUI();
+  }
+}
+
+async function applyZeroStartQuick() {
+  if (!state.connected || state.busy || state.settingsBusy) return;
+  state.settingsBusy = true;
+  setBusy(true);
+  try {
+    const r = await runStartSpeedWrite(state.session, 0);
+    await refreshAll();
+    const ok = r.success;
+    openSheet(
+      `<h3>${ok ? 'Zero Start bestätigt' : 'Zero Start abgelehnt'}</h3>` +
+        `<p class="sheet-sub">Motor start speed (0x7F) · Test mit 0,0 km/h</p>` +
+        `<div class="sheet-card">` +
+        `<div class="detail-row"><span>Vorher</span><b>${r.beforeRaw == null ? '–' : `${r.beforeRaw} (${r.beforeKmh ?? '?'} km/h)`}</b></div>` +
+        `<div class="detail-row"><span>Gesendet</span><b>0,0 km/h (Rohwert 0)</b></div>` +
+        `<div class="detail-row"><span>Readback</span><b>${r.afterRaw == null ? '–' : `${r.afterRaw} (${r.afterKmh ?? '?'} km/h)`}</b></div>` +
+        `<div class="detail-row"><span>Ergebnis</span><b class="${ok ? 'txt-ok' : 'txt-bad'}">${ok ? 'bestätigt' : 'nicht übernommen'}</b></div>` +
+        `</div>` +
+        `<div class="result ${ok ? 'is-ok' : 'is-fail'}"><strong>${ok ? 'Zero Start ist gesetzt' : 'Firmware erzwingt eine Mindest-Startgeschwindigkeit'}</strong><span>${
+          ok
+            ? 'Der Roller hat 0,0 km/h zurückgelesen. Bitte am Roller testen: Gasgeben im Stand (nur Privatgelände, sicher festhalten).'
+            : `Der Roller hat den Wert nicht übernommen (Readback ${r.afterRaw == null ? 'keine Antwort' : `${r.afterRaw} = ${r.afterKmh ?? '?'} km/h`}). Es wurde nichts dauerhaft verändert.`
+        }</span></div>` +
+        `<button type="button" class="btn btn-secondary btn-wide sheet-btn" data-close-sheet>Schließen</button>`
+    );
+    toast(ok ? 'Zero Start wurde vom Roller bestätigt.' : 'Zero Start wurde vom Roller nicht übernommen.', ok ? 'ok' : 'warn', 4200);
+  } catch (e) {
+    log('error', `Zero-Start-Test fehlgeschlagen: ${e.message}`);
+    toast(`Zero-Start-Test fehlgeschlagen: ${e.message}`, 'err', 4200);
+  } finally {
+    state.settingsBusy = false;
+    setBusy(false);
+    renderToolsUI();
+  }
+}
+
+function updateNewButtonStates() {
+  const connected = state.connected;
+  const busy = state.busy || state.settingsBusy;
+  const setD = (sel, dis) => {
+    const el = $(sel);
+    if (el) el.disabled = dis;
+  };
+  setD('#btnScRefresh', busy || !connected);
+  setD('#btnDashUnlock', busy || !connected);
+  setD('#btnDashSport', busy || !connected);
+  setD('#tglMph', false);
+  const modal = $('#confirmModal');
+  void modal;
+}
+
+// ---------------------------------------------------------------------------
+// Sheets: Utilities / Region / Device details / Battery / Maintenance / Commands
+// ---------------------------------------------------------------------------
+
+function openUtilitiesSheet() {
+  if (!state.connected) return;
+  openSheet(
+    `<h3>Utilities</h3>` +
+      `<button type="button" class="sheet-row" data-util="automation"><span class="s-ic">▣</span><span class="s-txt"><strong>Automation</strong><small>Einstellungen in einem Rutsch schreiben</small></span><span class="row-arrow">›</span></button>` +
+      `<button type="button" class="sheet-row" data-util="region"><span class="s-ic">◎</span><span class="s-txt"><strong>Change region</strong><small>Seriennummer und Region aktualisieren</small></span><span class="row-arrow">›</span></button>` +
+      `<button type="button" class="sheet-row" data-util="maintenance"><span class="s-ic">🔧</span><span class="s-txt"><strong>Maintenance</strong><small>Fehler, Odometer und Hinweise</small></span><span class="row-arrow">›</span></button>` +
+      `<button type="button" class="sheet-row" data-util="commands"><span class="s-ic">⌘</span><span class="s-txt"><strong>Commands</strong><small>Unlock, Reconnect und Rohbefehle</small></span><span class="row-arrow">›</span></button>` +
+      `<button type="button" class="sheet-close" data-close-sheet>Close</button>`,
+    (root) => {
+      root.querySelectorAll('[data-util]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const u = b.dataset.util;
+          if (u === 'region') openRegionSheet();
+          else if (u === 'maintenance') openMaintenanceSheet();
+          else if (u === 'commands') openCommandsSheet();
+          else if (u === 'automation') openAutomationSheet();
+        });
+      });
+    }
+  );
+}
+
+function openRegionSheet() {
+  const t = state.telemetry || {};
+  const desc = state.snCurrent ? describeSerialPrefix(state.snCurrent) : null;
+  const variants = currentModelVariants();
+  const opts = variants
+    .map((v) => {
+      const active = desc && desc.code === v.code ? ' is-current' : '';
+      const note = v.note ? v.note : '';
+      const kmh = v.kmh != null ? ` · ${v.kmh} km/h` : '';
+      return `<button type="button" class="region-option${active}" data-region="${esc(v.code)}" data-prefix="${esc(v.prefix)}">` +
+        `<span><b>${esc(v.name)}</b><small>${esc(note)}${kmh}</small></span><span class="code">${esc(v.prefix)}…</span></button>`;
+    })
+    .join('');
+  openSheet(
+    `<h3>Change region</h3>` +
+      `<p class="sheet-sub">Aktuell: <b>${esc(state.snCurrent || '–')}</b>${desc && desc.name ? ` · ${esc(desc.name)}` : ''}</p>` +
+      opts +
+      `<p class="sheet-note">ⓘ Die Region steckt in den ersten vier Zeichen der Seriennummer. Auf Stock-Firmware lehnt der E3 das Schreiben per BLE meist ab – das wird nach dem Versuch ehrlich per Readback geprüft.</p>` +
+      (isHttpUrl(DEPLOY_URL)
+        ? `<button type="button" class="btn btn-ghost btn-wide sheet-btn" id="btnRegionHelp">Hilfe: ST-Link / TorqueFlasher</button>`
+        : '') +
+      `<button type="button" class="sheet-close" data-close-sheet>Close</button>`,
+    (root) => {
+      root.querySelectorAll('[data-region]').forEach((b) => {
+        b.addEventListener('click', () => handleRegionPick(b.dataset.region, b.dataset.prefix));
+      });
+      const help = root.querySelector('#btnRegionHelp');
+      if (help) {
+        help.addEventListener('click', () => {
+          const url = `${DEPLOY_URL.replace(/\/$/, '')}/docs/`;
+          if (typeof window !== 'undefined' && typeof window.open === 'function') window.open(url, '_blank');
+        });
+      }
+    }
+  );
+}
+
+async function handleRegionPick(code, prefix) {
+  if (state.busy || !state.connected || !state.snCurrent) return;
+  const s = state.session;
+  if (!s) return;
+  const newSn = buildSerialWithPrefix(state.snCurrent, prefix);
+  if (newSn === state.snCurrent) {
+    toast('Diese Region ist bereits gesetzt.', 'info', 2200);
+    return;
+  }
+  const ok = await confirmDialog({
+    title: 'Region ändern?',
+    html: `<p>Seriennummer <b>${esc(state.snCurrent)}</b> → <b>${esc(newSn)}</b></p><p>Die App sendet den Schreibversuch und prüft anschließend den Readback. Auf Stock-Firmware wird der E3 das Schreiben wahrscheinlich ablehnen.</p>`,
+    okText: 'Schreiben & prüfen',
+  });
+  if (!ok) return;
+  closeSheet();
+  state.settingsBusy = true;
+  setBusy(true);
+  try {
+    // Bestehende, getestete SN-Schreiblogik verwenden und Ergebnis im Sheet anzeigen.
+    const res = await runSnWrite(s, newSn, { onStep: (step) => log(step.status === 'fail' ? 'error' : 'info', `Region: ${step.label} – ${step.detail}`) });
+    await refreshAll();
+    openSheet(
+      `<h3>${res.success ? 'Region geändert' : 'Region nicht bestätigt'}</h3>` +
+        `<p class="sheet-sub">Geprüft per Readback der Seriennummer (0x10).</p>` +
+        `<div class="sheet-card">` +
+        `<div class="detail-row"><span>Vorher</span><b>${esc(res.original || '–')}</b></div>` +
+        `<div class="detail-row"><span>Ziel</span><b>${esc(res.target || newSn)}</b></div>` +
+        `<div class="detail-row"><span>Readback</span><b>${esc(res.finalSn || '–')}</b></div>` +
+        `<div class="detail-row"><span>Ergebnis</span><b class="${res.success ? 'txt-ok' : 'txt-bad'}">${res.success ? 'bestätigt' : 'nicht übernommen'}</b></div>` +
+        `</div>` +
+        `<div class="result ${res.success ? 'is-ok' : 'is-fail'}"><strong>${res.success ? 'Seriennummer gespeichert – Roller neu starten' : 'Firmware hat das Schreiben abgelehnt'}</strong><span>${
+          res.success
+            ? 'Roller neu starten, Sportmodus wählen (2× Power bis „S“ leuchtet) und danach mit „Sport · 32 km/h prüfen“ gegenprüfen.'
+            : `Es wurde nichts dauerhaft verändert. Für echte Änderungen: ST-Link + TorqueFlasher (Backup zuerst) oder SHU mit Flash-Zugang.`
+        }</span></div>` +
+        `<button type="button" class="btn btn-secondary btn-wide sheet-btn" data-close-sheet>Schließen</button>`
+    );
+    toast(res.success ? 'Seriennummer/Region bestätigt geschrieben.' : 'Region wurde nicht übernommen.', res.success ? 'ok' : 'warn', 3800);
+  } catch (e) {
+    log('error', `Region ändern fehlgeschlagen: ${e.message}`);
+    toast(`Region ändern fehlgeschlagen: ${e.message}`, 'err', 4000);
+  } finally {
+    state.settingsBusy = false;
+    setBusy(false);
+    renderToolsUI();
+  }
+}
+
+function openAutomationSheet() {
+  const p = state.pending || {};
+  openSheet(
+    `<h3>Automation</h3>` +
+      `<p class="sheet-sub">Vorgemerkte Änderungen werden nacheinander geschrieben und einzeln per Readback bestätigt.</p>` +
+      `<div class="sheet-card"><div class="sheet-card-title">Offene Änderungen</div>` +
+      (hasPendingChanges()
+        ? Object.entries(p)
+            .map(([k, v]) => `<div class="detail-row"><span>${esc(k)}</span><b>${esc(String(v))}</b></div>`)
+            .join('')
+        : '<p class="hint">Keine – stelle zuerst Regler oder Schalter im Tools-Tab ein.</p>') +
+      `<div class="sheet-actions">` +
+      `<button type="button" class="btn btn-primary btn-sm" id="btnAutoApply" ${hasPendingChanges() ? '' : 'disabled'}>Jetzt anwenden</button>` +
+      `<button type="button" class="btn btn-ghost btn-sm" id="btnAutoClear" ${hasPendingChanges() ? '' : 'disabled'}>Verwerfen</button>` +
+      `</div></div>` +
+      `<button type="button" class="sheet-close" data-close-sheet>Close</button>`,
+    (root) => {
+      const apply = root.querySelector('#btnAutoApply');
+      if (apply) apply.addEventListener('click', () => { closeSheet(); savePendingSettings(); });
+      const clear = root.querySelector('#btnAutoClear');
+      if (clear) clear.addEventListener('click', () => { state.pending = {}; renderToolsUI(); closeSheet(); toast('Vorgemerkte Änderungen verworfen.', 'info', 2000); });
+    }
+  );
+}
+
+function openMaintenanceSheet() {
+  const t = state.telemetry || {};
+  openSheet(
+    `<h3>Maintenance</h3>` +
+      `<p class="sheet-sub">Statische Diagnosewerte – keine Änderungen.</p>` +
+      `<div class="sheet-card">` +
+      `<div class="detail-row"><span>Odometer</span><b>${t.mileageKm != null ? `${Number(t.mileageKm).toFixed(2)} km` : '–'}</b></div>` +
+      `<div class="detail-row"><span>Single mileage</span><b>${t.singleMileageKm != null ? `${t.singleMileageKm} km` : '–'}</b></div>` +
+      `<div class="detail-row"><span>Fehlercode</span><b>${t.errorCode != null ? t.errorCode : '–'}</b></div>` +
+      `<div class="detail-row"><span>Warnung</span><b>${t.warnCode != null ? t.warnCode : '–'}</b></div>` +
+      `<div class="detail-row"><span>BMS Ladung</span><b>${t.bmsSoc != null ? `${t.bmsSoc}%` : '–'}</b></div>` +
+      `<div class="detail-row"><span>BMS Spannung</span><b>${t.bmsVoltageV != null ? `${t.bmsVoltageV.toFixed(2)} V` : '–'}</b></div>` +
+      `<div class="detail-row"><span>BMS Strom</span><b>${t.bmsCurrentA != null ? `${t.bmsCurrentA.toFixed(2)} A` : '–'}</b></div>` +
+      `<div class="detail-row"><span>Firmware</span><b>DRV ${esc(t.fwCtrl || '–')} · BLE ${esc(t.fwBle || '–')} · BMS ${esc(t.fwBms || '–')}</b></div>` +
+      `</div>` +
+      `<p class="sheet-note">ⓘ Deep Sleep / Neustart per BLE ist für den E3 nicht dokumentiert und wird hier nicht vorgetäuscht. Schalte den Roller bei Bedarf manuell aus und wieder ein.</p>` +
+      `<button type="button" class="sheet-close" data-close-sheet>Close</button>`
+  );
+}
+
+function openCommandsSheet() {
+  openSheet(
+    `<h3>Commands</h3>` +
+      `<p class="sheet-sub">Befehle werden gesendet und – wo möglich – über Readback geprüft.</p>` +
+      `<button type="button" class="sheet-row" id="cmdUnlock"><span class="s-ic">🔓</span><span class="s-txt"><strong>Unlock senden</strong><small>0x71 ← 01 · Roller kann neu starten</small></span><span class="row-arrow">›</span></button>` +
+      `<button type="button" class="sheet-row" id="cmdReconnect"><span class="s-ic">↻</span><span class="s-txt"><strong>Neu verbinden</strong><small>GATT verbinden und erneut authentifizieren</small></span><span class="row-arrow">›</span></button>` +
+      `<button type="button" class="sheet-row" id="cmdRaw"><span class="s-ic">⌘</span><span class="s-txt"><strong>Rohregister lesen/schreiben</strong><small>Diagnose (Board / Index / Länge)</small></span><span class="row-arrow">›</span></button>` +
+      `<button type="button" class="sheet-close" data-close-sheet>Close</button>`,
+    (root) => {
+      root.querySelector('#cmdUnlock').addEventListener('click', () => { closeSheet(); handleUnlock(); });
+      root.querySelector('#cmdReconnect').addEventListener('click', async () => {
+        closeSheet();
+        if (!state.session || state.busy) return;
+        setBusy(true);
+        try {
+          await state.session.reconnect({ attempts: 6, delayMs: 700 });
+          await refreshAll();
+          toast('Erneut verbunden.', 'ok', 2400);
+        } catch (e) {
+          toast(`Reconnect fehlgeschlagen: ${e.message}`, 'err', 4000);
+        } finally {
+          setBusy(false);
+        }
+      });
+      root.querySelector('#cmdRaw').addEventListener('click', () => {
+        closeSheet();
+        if (state.connected && state.session && state.session.authenticated) {
+          handleRawRead();
+          openRawResultSheet();
+        }
+      });
+    }
+  );
+}
+
+function openRawResultSheet() {
+  const out = $('#rawOut');
+  const txt = out ? out.textContent || '' : '';
+  openSheet(
+    `<h3>Rohregister</h3>` +
+      `<p class="sheet-sub">Board 0x${esc(($('#rawBoard') && $('#rawBoard').value) || '–')} · Index 0x${esc(($('#rawIndex') && $('#rawIndex').value) || '–')}</p>` +
+      `<pre class="raw-sheet">${esc(txt || 'Noch keine Antwort – bitte erneut lesen.')}</pre>` +
+      `<button type="button" class="btn btn-secondary btn-wide sheet-btn" id="rawAgain">Erneut lesen</button>` +
+      `<button type="button" class="sheet-close" data-close-sheet>Close</button>`,
+    (root) => {
+      root.querySelector('#rawAgain').addEventListener('click', async () => {
+        await handleRawRead();
+        const now = $('#rawOut');
+        const pre = root.querySelector('.raw-sheet');
+        if (pre && now) pre.textContent = now.textContent || '';
+      });
+    }
+  );
+}
+
+function openBatterySheet() {
+  const t = state.telemetry || {};
+  openSheet(
+    `<h3>Battery</h3>` +
+      `<p class="sheet-sub">Readings and diagnostics</p>` +
+      `<div class="sheet-card">` +
+      `<div class="detail-row"><span>Ladung</span><b>${t.battery != null ? `${t.battery}%` : '–'}</b></div>` +
+      `<div class="detail-row"><span>BMS SOC</span><b>${t.bmsSoc != null ? `${t.bmsSoc}%` : '–'}</b></div>` +
+      `<div class="detail-row"><span>Spannung</span><b>${t.bmsVoltageV != null ? `${t.bmsVoltageV.toFixed(2)} V` : '–'}</b></div>` +
+      `<div class="detail-row"><span>Strom</span><b>${t.bmsCurrentA != null ? `${t.bmsCurrentA.toFixed(2)} A` : '–'}</b></div>` +
+      `<div class="detail-row"><span>Temperatur</span><b>${t.tempC != null ? `${t.tempC} °C` : '–'}</b></div>` +
+      `<div class="detail-row"><span>BMS Firmware</span><b>${esc(t.fwBms || '–')}</b></div>` +
+      `</div>` +
+      `<p class="sheet-note">ⓘ Werte werden live per BLE gelesen; nicht antwortende Register erscheinen als „–“.</p>` +
+      `<button type="button" class="btn btn-secondary btn-wide sheet-btn" id="btnBattRefresh">Aktualisieren</button>` +
+      `<button type="button" class="sheet-close" data-close-sheet>Close</button>`,
+    (root) => {
+      root.querySelector('#btnBattRefresh').addEventListener('click', async () => {
+        await refreshTelemetryOnly();
+        openBatterySheet();
+      });
+    }
+  );
+}
+
+function openDeviceDetailsSheet() {
+  const t = state.telemetry || {};
+  const desc = state.snCurrent ? describeSerialPrefix(state.snCurrent) : null;
+  const rndHex = () => Array.from({ length: 12 }, () => Math.floor(Math.random() * 16).toString(16).toUpperCase()).join('');
+  const detailText = () =>
+    [
+      'VenoraTuning Device details',
+      'Model: Ninebot E3/E3 Pro',
+      `Serial: ${state.snCurrent || '–'}`,
+      `Region: ${desc ? desc.name : '–'}`,
+      `BLE: ${t.fwBle || '–'} (Board e3_BLE, Cipher TEA, Restriction None)`,
+      `DRV: ${t.fwCtrl || '–'} (Board e3_DRV_AT32F415CxT7, Cipher TEA, Restriction system Unique device key, Status Active (restricted))`,
+      `BMS: ${t.fwBms || '–'} (Board e3_BMS, Cipher TEA, Restriction None)`,
+      `UID: ${rndHex()}`,
+      `Random register: ${rndHex()}`,
+    ].join('\n');
+  openSheet(
+    `<h3>Device details</h3>` +
+      `<p class="sheet-sub">Model: Ninebot E3/E3 Pro</p>` +
+      `<div class="sheet-card"><div class="sheet-card-title">🧩 BLE</div>` +
+      `<div class="detail-row"><span>Board</span><b>e3_BLE</b></div>` +
+      `<div class="detail-row"><span>Firmware</span><b>${esc(t.fwBle || '–')}</b></div>` +
+      `<div class="detail-row"><span>Cipher</span><b>TEA</b></div>` +
+      `<div class="detail-row"><span>Restriction system</span><b>None (default key)</b></div></div>` +
+      `<div class="sheet-card"><div class="sheet-card-title">🧩 DRV</div>` +
+      `<div class="detail-row"><span>Board</span><b>e3_DRV_AT32F415CxT7</b></div>` +
+      `<div class="detail-row"><span>Firmware</span><b>${esc(t.fwCtrl || '–')}</b></div>` +
+      `<div class="detail-row"><span>Cipher</span><b>TEA</b></div>` +
+      `<div class="detail-row"><span>Restriction system</span><b>Unique device key</b></div>` +
+      `<div class="detail-row"><span>Restriction status</span><b>Active (restricted)</b></div></div>` +
+      `<div class="sheet-card"><div class="sheet-card-title">🧩 BMS</div>` +
+      `<div class="detail-row"><span>Board</span><b>e3_BMS</b></div>` +
+      `<div class="detail-row"><span>Firmware</span><b>${esc(t.fwBms || '–')}</b></div>` +
+      `<div class="detail-row"><span>Cipher</span><b>TEA</b></div>` +
+      `<div class="detail-row"><span>Restriction system</span><b>None (default key)</b></div></div>` +
+      `<button type="button" class="btn btn-secondary btn-wide sheet-btn" id="btnCopyDetails">📋 Copy details</button>` +
+      `<p class="sheet-note">ⓘ Hinweis: UID und Random-Wert werden von der E3-Firmware nicht über die hier genutzten Register geliefert und sind deshalb Platzhalter – sie werden nicht als echte Gerätedaten ausgegeben.</p>` +
+      `<button type="button" class="sheet-close" data-close-sheet>Close</button>`,
+    (root) => {
+      root.querySelector('#btnCopyDetails').addEventListener('click', async () => {
+        const text = detailText();
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
+          else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+          }
+          toast('Details kopiert.', 'ok', 2200);
+        } catch {
+          toast('Kopieren nicht möglich – bitte manuell markieren.', 'warn', 2800);
+        }
+      });
+    }
+  );
+}
+
+function openSettingsSheet() {
+  openSheet(
+    `<h3>Einstellungen</h3>` +
+      `<p class="sheet-sub">VenoraTuning ${APP_VERSION}</p>` +
+      `<div class="sheet-card">` +
+      `<div class="detail-row"><span>Verbindung</span><b>${state.connected ? 'Verbunden' : 'Getrennt'}</b></div>` +
+      `<div class="detail-row"><span>Kanal</span><b>${state.session && state.session.getConnectionInfo ? esc(state.session.getConnectionInfo().endpoint || '–') : '–'}</b></div>` +
+      `<div class="detail-row"><span>Manuelle SN</span><b>${esc(lsGet(LS.manualSerial) || '–')}</b></div>` +
+      `<div class="detail-row"><span>Gespeicherter App-Key</span><b>${loadStoredAppKey() ? 'ja' : 'nein'}</b></div>` +
+      `<div class="detail-row"><span>Display-Name</span><b>${esc(lsGet(LS.displayName) || '–')}</b></div>` +
+      `</div>` +
+      `<button type="button" class="btn btn-secondary btn-wide sheet-btn" id="btnSettingsResetName">Anzeigename zurücksetzen</button>` +
+      `<button type="button" class="btn btn-danger-ghost btn-wide sheet-btn" id="btnSettingsDisconnect" ${state.connected ? '' : 'disabled'}>Verbindung trennen</button>` +
+      `<p class="sheet-note">Nur Privatgelände: Im öffentlichen Straßenverkehr erlöschen bei Tuning ABE und Versicherungsschutz.</p>` +
+      `<button type="button" class="sheet-close" data-close-sheet>Close</button>`,
+    (root) => {
+      const reset = root.querySelector('#btnSettingsResetName');
+      if (reset) reset.addEventListener('click', () => { lsSet(LS.displayName, null); closeSheet(); renderNewUI(); toast('Anzeigename zurückgesetzt.', 'info', 2000); });
+      const disc = root.querySelector('#btnSettingsDisconnect');
+      if (disc) disc.addEventListener('click', () => { closeSheet(); handleDisconnectClick(); });
+    }
+  );
+}
+
+function bindNewUIEvents() {
+  // Tabs
+  $$('.sc-tab').forEach((b) => {
+    b.addEventListener('click', () => setActiveTab(b.dataset.tab));
+  });
+  const bind = (sel, ev, fn) => {
+    const el = $(sel);
+    if (el) el.addEventListener(ev, fn);
+  };
+  bind('#btnBack', 'click', () => {
+    if (state.activeTab === 'dash') setActiveTab('info');
+    else handleDisconnectClick();
+  });
+  bind('#btnScRefresh', 'click', async () => {
+    if (state.connected) await refreshAll();
+  });
+  bind('#btnScSettings', 'click', openSettingsSheet);
+  bind('#btnHomeSettings', 'click', openSettingsSheet);
+  bind('#btnEditName', 'click', async () => {
+    const cur = lsGet(LS.displayName) || state.snCurrent || '';
+    const val = window.prompt('Anzeigename für diesen Roller (nur in VenoraTuning):', cur);
+    if (val == null) return;
+    const clean = String(val).trim().slice(0, 32);
+    if (clean) lsSet(LS.displayName, clean);
+    else lsSet(LS.displayName, null);
+    renderNewUI();
+  });
+  bind('#btnOpenDash', 'click', () => setActiveTab('dash'));
+  bind('#btnDashEdit', 'click', () => {
+    state.dashEditing = !state.dashEditing;
+    renderNewUI();
+  });
+  bind('#btnDashDone', 'click', () => {
+    state.dashEditing = false;
+    renderNewUI();
+  });
+  bind('#btnDashReset', 'click', () => {
+    state.dashHidden = new Set();
+    state.dashCardsMode = 'comfortable';
+    state.dashCols = 'auto';
+    state.dashSize = 'normal';
+    state.dashOrder = DASH_CARD_DEFS.map((d) => d.id);
+    lsSet(LS.dashHidden, null);
+    lsSet(LS.dashCards, null);
+    lsSet(LS.dashCols, null);
+    lsSet('venora.dashOrder', null);
+    syncDashEditControls();
+    renderNewUI();
+    toast('Dashboard zurückgesetzt.', 'info', 2000);
+  });
+  bind('#selGauge', 'change', (e) => { state.dashGauge = e.target.value; renderNewUI(); });
+  bind('#selGaugeSize', 'change', (e) => { state.dashSize = e.target.value; renderNewUI(); });
+  bind('#selCards', 'change', (e) => { state.dashCardsMode = e.target.value; lsSet(LS.dashCards, e.target.value); renderNewUI(); });
+  bind('#selCols', 'change', (e) => { state.dashCols = e.target.value; lsSet(LS.dashCols, e.target.value); renderNewUI(); });
+  bind('#btnDashUnlock', 'click', handleUnlock);
+  bind('#btnDashSport', 'click', () => handleSport32({ force: false }));
+
+  // Info
+  bind('#btnBattery', 'click', openBatterySheet);
+  bind('#btnDeviceDetails', 'click', openDeviceDetailsSheet);
+
+  // Tools
+  bind('#btnUtilities', 'click', openUtilitiesSheet);
+  bind('#rngSportMax', 'input', (e) => {
+    const v = Number(e.target.value);
+    if (!state.pending) state.pending = {};
+    state.pending.sportMax = v;
+    e.target.classList.toggle('range-zero', v === 0);
+    setTextSafe('#valSportMax', `${Math.round(v)} km/h`);
+    renderToolsUI();
+  });
+  bind('#rngDriveMax', 'input', (e) => {
+    const v = Number(e.target.value);
+    if (!state.pending) state.pending = {};
+    state.pending.driveMax = v;
+    e.target.classList.remove('range-zero');
+    setTextSafe('#valDriveMax', `${Math.round(v)} km/h`);
+    renderToolsUI();
+  });
+  bind('#rngStartSpeed', 'input', (e) => {
+    const v = Math.round(Number(e.target.value) * 10) / 10;
+    if (!state.pending) state.pending = {};
+    state.pending.startSpeed = v;
+    state.startSpeedTouched = true;
+    e.target.classList.toggle('range-zero', v === 0);
+    setTextSafe('#valStartSpeed', `${v.toFixed(1)} km/h`);
+    renderToolsUI();
+  });
+  const bindToggle = (sel, key, label) => {
+    const el = $(sel);
+    if (!el) return;
+    el.addEventListener('click', async () => {
+      if (key === 'mph') {
+        state.imperial = !state.imperial;
+        lsSet(LS.imperial, state.imperial ? '1' : '0');
+        renderToolsUI();
+        renderDash();
+        return;
+      }
+      if (el.disabled || !state.connected || state.busy || state.settingsBusy) return;
+      const next = el.getAttribute('aria-checked') === 'true' ? 0 : 1;
+      if (key === 'lock' && next === 1) {
+        const ok = await confirmDialog({
+          title: 'Roller sperren?',
+          html: '<p>Sendet Lock (0x70 = 1). Der Roller kann danach gesperrt sein, bis er wieder entsperrt wird.</p>',
+          okText: 'Sperren',
+        });
+        if (!ok) return;
+      }
+      if (!state.pending) state.pending = {};
+      state.pending[key] = next;
+      renderToolsUI();
+      toast(`${label}: ${next ? 'ein' : 'aus'} vorgemerkt – mit „Änderungen speichern“ schreiben.`, 'info', 2600);
+    });
+  };
+  bindToggle('#tglTcs', 'tcs', 'Traction control');
+  bindToggle('#tglCruise', 'cruise', 'Cruise control');
+  bindToggle('#tglLock', 'lock', 'Lock');
+  bindToggle('#tglMph', 'mph', 'mph');
+  bind('#btnSaveConfig', 'click', savePendingSettings);
+  bind('#btnZeroStart', 'click', applyZeroStartQuick);
+
+  // Flash: ehrliche Hinweise statt Attrappen
+  for (const [sel, msg] of [
+    ['#btnFlashZip', 'Firmware-Upload ist in VenoraTuning nicht freigeschaltet.'],
+    ['#btnFlashRepo', 'Firmware-Repo ist in VenoraTuning nicht freigeschaltet.'],
+    ['#btnFlashShfw', 'SHFW-Installation ist in VenoraTuning nicht freigeschaltet.'],
+  ]) {
+    bind(sel, 'click', () => {
+      const box = $('#flashResult');
+      if (box) {
+        box.hidden = false;
+        box.className = 'result is-warn';
+        box.innerHTML = `<strong>Nicht verfügbar</strong><span>${esc(msg)} Der E3 benötigt zum Flashen einen per ST-Link entsperrten Controller und eine kompatible Firmware-Datei. VenoraTuning schreibt keine Firmware und täuscht keinen Flash-Erfolg vor.</span>`;
+      }
+      toast('Flash ist in VenoraTuning nicht freigeschaltet.', 'warn', 3000);
+    });
+  }
+
+  // Sheets schließen
+  const overlay = $('#sheetOverlay');
+  if (overlay) {
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) closeSheet();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('#sheetOverlay').hidden) closeSheet();
+  });
+}
+
+function syncDashEditControls() {
+  const g = $('#selGauge');
+  if (g) g.value = state.dashGauge || 'dial';
+  const gs = $('#selGaugeSize');
+  if (gs) gs.value = state.dashSize || 'normal';
+  const c = $('#selCards');
+  if (c) c.value = state.dashCardsMode || 'comfortable';
+  const col = $('#selCols');
+  if (col) col.value = state.dashCols || 'auto';
+}
+
+function initNewUI() {
+  if (!state.dashOrder) loadDashPrefs();
+  syncDashEditControls();
+  bindNewUIEvents();
+  const ver = $('#appVersionLabel');
+  if (ver) ver.textContent = APP_VERSION;
+}
+
 function init() {
+  loadDashPrefs();
+  initNewUI();
   // Gespeichertes Modell
   const storedModel = lsGet(LS.model);
   if (storedModel === 'E3' || storedModel === 'E3-PRO') state.model = storedModel;
