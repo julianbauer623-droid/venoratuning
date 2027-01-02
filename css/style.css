@@ -199,6 +199,8 @@ a { color: inherit; }
 .notice-card strong { color: #ff9aa5; font-size: 13px; letter-spacing: .02em; }
 .notice-card p { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
 .home-foot { text-align: center; color: var(--dim); font-size: 11.5px; margin-top: 6px; }
+.ios-link { color: var(--red); font-weight: 650; text-decoration: none; }
+.native-app .native-hide { display: none !important; }
 
 /* ---------------------------------------------------------------- SCOOTER */
 .sc-head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 8px; }
