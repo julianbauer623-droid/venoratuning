@@ -101,6 +101,7 @@ mkdir -p "$APP"
   -framework WebKit \
   -framework CoreGraphics \
   -framework QuartzCore \
+  -framework Security \
   -lobjc \
   -lSystem
 
@@ -132,7 +133,7 @@ expected = {
     "CFBundleIdentifier": "org.venoratuning.app",
     "CFBundleDisplayName": "VenoraTuning",
     "CFBundleExecutable": "VenoraTuning",
-    "CFBundleShortVersionString": "1.3.0",
+    "CFBundleShortVersionString": "1.3.1",
     "MinimumOSVersion": "15.0",
 }
 for key, value in expected.items():

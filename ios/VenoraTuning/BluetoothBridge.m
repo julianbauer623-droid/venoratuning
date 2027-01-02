@@ -1,6 +1,7 @@
 #import "BluetoothBridge.h"
 
 #import <CoreBluetooth/CoreBluetooth.h>
+#import <Security/Security.h>
 
 typedef void (^VTReply)(id _Nullable result, NSString * _Nullable error);
 
@@ -139,6 +140,12 @@ typedef void (^VTReply)(id _Nullable result, NSString * _Nullable error);
             [strongSelf write:params completion:completion];
         } else if ([method isEqualToString:@"notify"]) {
             [strongSelf notify:params completion:completion];
+        } else if ([method isEqualToString:@"storageGet"]) {
+            [strongSelf storageGet:params completion:completion];
+        } else if ([method isEqualToString:@"storageSet"]) {
+            [strongSelf storageSet:params completion:completion];
+        } else if ([method isEqualToString:@"storageList"]) {
+            [strongSelf storageList:params completion:completion];
         } else {
             [strongSelf finishReply:completion
                              result:[VTBluetoothBridge errorResult:
@@ -146,6 +153,112 @@ typedef void (^VTReply)(id _Nullable result, NSString * _Nullable error);
                                                              name:@"NotSupportedError"]];
         }
     });
+}
+
+// MARK: - Keychain-Speicher (überlebt Neuinstallation / SideStore-Update)
+
+static NSString * const VTKeychainService = @"org.venoratuning.app.pairing";
+
+- (void)storageGet:(NSDictionary *)params completion:(VTReply)completion {
+    NSString *key = [params[@"key"] isKindOfClass:[NSString class]] ? params[@"key"] : @"";
+    if (key.length == 0) {
+        [self finishReply:completion result:@{@"ok": @NO, @"error": @{@"message": @"storageGet: key fehlt.", @"name": @"TypeError"}}];
+        return;
+    }
+    NSDictionary *query = @{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: VTKeychainService,
+        (__bridge id)kSecAttrAccount: key,
+        (__bridge id)kSecReturnData: @YES,
+        (__bridge id)kSecMatchLimit: (__bridge id)kSecMatchLimitOne,
+    };
+    CFTypeRef result = NULL;
+    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+    if (status == errSecItemNotFound) {
+        [self finishReply:completion result:@{@"ok": @YES, @"result": @{@"value": [NSNull null]}}];
+        return;
+    }
+    if (status != errSecSuccess || !result || CFGetTypeID(result) != CFDataGetTypeID()) {
+        if (result) CFRelease(result);
+        [self finishReply:completion result:[VTBluetoothBridge errorResult:
+            [NSString stringWithFormat:@"Keychain lesen fehlgeschlagen (%ld).", (long)status] name:@"NotReadableError"]];
+        return;
+    }
+    NSData *data = (__bridge_transfer NSData *)result;
+    NSString *value = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    [self finishReply:completion result:@{@"ok": @YES, @"result": @{@"value": value ?: [NSNull null]}}];
+}
+
+- (void)storageSet:(NSDictionary *)params completion:(VTReply)completion {
+    NSString *key = [params[@"key"] isKindOfClass:[NSString class]] ? params[@"key"] : @"";
+    if (key.length == 0) {
+        [self finishReply:completion result:@{@"ok": @NO, @"error": @{@"message": @"storageSet: key fehlt.", @"name": @"TypeError"}}];
+        return;
+    }
+    BOOL remove = [params[@"remove"] isKindOfClass:[NSNumber class]] && [params[@"remove"] boolValue];
+    NSDictionary *query = @{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: VTKeychainService,
+        (__bridge id)kSecAttrAccount: key,
+    };
+    if (remove) {
+        OSStatus status = SecItemDelete((__bridge CFDictionaryRef)query);
+        if (status != errSecSuccess && status != errSecItemNotFound) {
+            [self finishReply:completion result:[VTBluetoothBridge errorResult:
+                [NSString stringWithFormat:@"Keychain löschen fehlgeschlagen (%ld).", (long)status] name:@"NotWritableError"]];
+            return;
+        }
+        [self finishReply:completion result:@{@"ok": @YES, @"result": @{@"saved": @YES}}];
+        return;
+    }
+    NSString *value = [params[@"value"] isKindOfClass:[NSString class]] ? params[@"value"] : @"";
+    NSData *data = [value dataUsingEncoding:NSUTF8StringEncoding] ?: [NSData data];
+    SecItemDelete((__bridge CFDictionaryRef)query);
+    NSMutableDictionary *item = [query mutableCopy];
+    item[(__bridge id)kSecValueData] = data;
+    item[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
+    OSStatus status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+    if (status != errSecSuccess) {
+        [self finishReply:completion result:[VTBluetoothBridge errorResult:
+            [NSString stringWithFormat:@"Keychain schreiben fehlgeschlagen (%ld).", (long)status] name:@"NotWritableError"]];
+        return;
+    }
+    [self finishReply:completion result:@{@"ok": @YES, @"result": @{@"saved": @YES}}];
+}
+
+- (void)storageList:(NSDictionary *)params completion:(VTReply)completion {
+    NSString *prefix = [params[@"prefix"] isKindOfClass:[NSString class]] ? params[@"prefix"] : @"";
+    NSDictionary *query = @{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: VTKeychainService,
+        (__bridge id)kSecReturnAttributes: @YES,
+        (__bridge id)kSecReturnData: @YES,
+        (__bridge id)kSecMatchLimit: (__bridge id)kSecMatchLimitAll,
+    };
+    CFTypeRef result = NULL;
+    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+    NSMutableDictionary *items = [NSMutableDictionary dictionary];
+    if (status == errSecSuccess && result && CFGetTypeID(result) == CFArrayGetTypeID()) {
+        NSArray *entries = (__bridge_transfer NSArray *)result;
+        for (id entry in entries) {
+            if (![entry isKindOfClass:[NSDictionary class]]) continue;
+            NSString *account = entry[(__bridge id)kSecAttrAccount];
+            NSData *data = entry[(__bridge id)kSecValueData];
+            if (![account isKindOfClass:[NSString class]] || ![data isKindOfClass:[NSData class]]) continue;
+            if (prefix.length > 0 && ![account hasPrefix:prefix]) continue;
+            NSString *value = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+            if (value) items[account] = value;
+        }
+        [self finishReply:completion result:@{@"ok": @YES, @"result": @{@"items": items}}];
+        return;
+    }
+    if (result) CFRelease(result);
+    if (status == errSecItemNotFound) {
+        [self finishReply:completion result:@{@"ok": @YES, @"result": @{@"items": items}}];
+        return;
+    }
+    [self finishReply:completion result:[VTBluetoothBridge errorResult:
+        [NSString stringWithFormat:@"Keychain auflisten fehlgeschlagen (%ld).", (long)status] name:@"NotReadableError"]];
 }
 
 // MARK: - Antworten & Ereignisse

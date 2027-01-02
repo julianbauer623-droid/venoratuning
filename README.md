@@ -6,7 +6,8 @@ Web-App für **Bluefy auf dem iPhone** (Web Bluetooth) **und als native iOS-App 
 - **Sport-Modus · 32 km/h prüfen** (prüft zuerst den Fahrmodus `0x75`; bei US-Region `1TEK`/`1TEF` wird 32 km/h ohne BLE-Schreibzugriff als Regionsfreigabe bestätigt, bei DE/EU werden `0x64`, `0x6F` und `0x94` versucht und per frischem Readback ehrlich geprüft – die E3-Firmware ignoriert sie)
 - **Region / Seriennummer** (E3: EU `1TEB` / DE `1TEC` / US `1TEK`; E3 Pro: EU `1TEG` / DE `1TEH` / US `1TEF`, nur Zeichen 1–4 ändern sich; Original-SN-Backup mit Wiederherstellung; echte US-Region per ST-Link/TorqueFlasher)
 - **Live-Telemetrie** (Akku, Modus, S-Limit, GearSR, Tempo, Reichweite, km-Stand, Temperatur, Fehler/Warnung, Firmware)
-- **Rotes SHU-inspiriertes Redesign (v1.3.0)** mit Home-Verbindungsansicht, Info-Tab (BLE/DRV/BMS, Seriennummer, Region, km-Stand, Device details, Battery-Sheet), Live-Dashboard mit Tacho-Gauge und anpassbaren Karten, Tools-Tab mit Reglern/Schaltern (Sport max speed, Drive max speed, Motor start speed, TCS, Cruise, Lock, mph) und Utilities-Sheet (Automation, Change region, Maintenance, Commands)
+- **Rotes SHU-inspiriertes Redesign (v1.3.1)** mit Home-Verbindungsansicht, Info-Tab (BLE/DRV/BMS, Seriennummer, Region, km-Stand, Device details, Battery-Sheet), Live-Dashboard mit Tacho-Gauge und anpassbaren Karten, Tools-Tab mit Reglern/Schaltern (Sport max speed, Drive max speed, Motor start speed, TCS, Cruise, Lock, mph) und Utilities-Sheet (Automation, Change region, Maintenance, Commands)
+- **Robuste Encryption2-Pairing-Wiederverbindung (v1.3.1)**: Das vom Roller gespeicherte Pairing-Passwort wird in der iOS-Keychain (überlebt Neuinstallation/SideStore-Update) und zusätzlich in localStorage unter Geräte-ID **und** Seriennummer gespeichert. Beim Verbinden werden alle bekannten Passwörter automatisch probiert – auch wenn sich die Bluetooth-Geräte-ID nach einem Update ändert. Nur wenn keins passt, erscheint der Power-Knopf-Dialog (mit ehrlichem Hinweis, dass viele Firmwarestände ein neues Pairing bei gespeichertem Passwort ablehnen).
 - **Zero-Start-Test für den E3** (Motor start speed `0x7F`): Regler bis `0,0 km/h` sowie Button „Zero Start testen“ schreiben `0x7F` per BLE und prüfen den Wert per Readback. Ob die Stock-Firmware `0,0 km/h` akzeptiert oder eine Mindest-Startgeschwindigkeit erzwingt, meldet die App ehrlich als „bestätigt“ oder „nicht übernommen“.
 - **Ehrliche Grenzen statt Attrappen:** Flash-Tab (Load ZIP/From Repo/SHFW) und Config-Tab („SHFW nicht erkannt“) sind bewusst nicht freigeschaltet; SHU-Firmware-Flash, SHFW-Konfiguration und der SHU-Server-Unlock werden nicht nachgebaut oder vorgetäuscht.
 - **Diagnose** (Raw-Register lesen/schreiben, Hex-Protokoll mit Kopier-/Exportfunktion, optionaler App-Key-Modus `<SERIAL>_decrypt`)
@@ -265,7 +266,7 @@ ssh root@91.212.121.105 "cd /opt/venoratuning-src && sudo bash deploy/update.sh"
 ```
 
 `update.sh` erkennt automatisch, ob nativ oder Docker Compose im Einsatz ist, kopiert die Dateien aus und startet den Dienst neu (inkl. Health-Check).
-Der Service Worker (`sw.js`, Cache `venora-tuning-v1.0.0`) nutzt Network-First für die Seite – nach dem Update einfach in Bluefy neu laden.
+Der Service Worker (`sw.js`, Cache `venora-tuning-v1.3.1`) nutzt Network-First für die Seite – nach dem Update einfach in Bluefy neu laden.
 
 ---
 

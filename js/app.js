@@ -33,7 +33,7 @@ import { bytesToHex, hexToBytes, bytesToAscii, u16le } from './crypto.js';
 // Konstanten & Storage
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.3.1';
 const DEPLOY_URL = 'https://venoratuning.duckdns.org/';
 const BLUEFY_OPEN_URL = `bluefy://open?url=${encodeURIComponent(DEPLOY_URL)}`;
 
@@ -99,9 +99,76 @@ function saveSnBackup(backup) {
   lsSet(LS.snBackup, backup ? JSON.stringify(backup) : null);
 }
 
+const V2_HEX_RE = /^[0-9a-fA-F]{32}$/;
+
+function v2NativeStore() {
+  const b = window.__VENORA_BLUETOOTH__;
+  return b && typeof b.storageList === 'function' && typeof b.storageSet === 'function' ? b : null;
+}
+
+/** Alle lokal (localStorage) gespeicherten Encryption2-Pairing-Passwörter, egal unter welcher Geräte-ID. */
+function listLocalV2Passwords() {
+  const out = [];
+  try {
+    const ls = window.localStorage;
+    const prefix = LS.v2pwd('');
+    for (let i = 0; i < ls.length; i++) {
+      const key = ls.key(i);
+      if (!key || !key.startsWith(prefix)) continue;
+      const v = ls.getItem(key);
+      if (V2_HEX_RE.test(v || '')) out.push(v);
+    }
+  } catch {
+    // localStorage nicht verfügbar
+  }
+  return out;
+}
+
+/** Lädt die im iOS-Keychain gespeicherten Pairing-Passwörter (überlebt Neuinstallation/Update). */
+async function hydrateNativeV2Passwords() {
+  const b = v2NativeStore();
+  if (!b) return;
+  try {
+    const items = await b.storageList('v2.');
+    const map = {};
+    if (items && typeof items === 'object') {
+      for (const k of Object.keys(items)) {
+        const v = items[k];
+        if (typeof k === 'string' && k.startsWith('v2.') && typeof v === 'string' && V2_HEX_RE.test(v)) map[k] = v;
+      }
+    }
+    state.nativeV2Passwords = map;
+  } catch {
+    if (!state.nativeV2Passwords) state.nativeV2Passwords = {};
+  }
+}
+
+/** Alle bekannten Encryption2-Pairing-Passwörter (localStorage + Keychain), dedupliziert. */
+function loadAllV2Passwords() {
+  const seen = new Set();
+  const out = [];
+  const add = (hex) => {
+    if (typeof hex !== 'string' || !V2_HEX_RE.test(hex)) return;
+    const up = hex.toUpperCase();
+    if (seen.has(up)) return;
+    seen.add(up);
+    try {
+      const bytes = hexToBytes(up);
+      if (bytes.length === 16) out.push(bytes);
+    } catch {
+      // ungültig ignorieren
+    }
+  };
+  listLocalV2Passwords().forEach(add);
+  const native = state.nativeV2Passwords;
+  if (native && typeof native === 'object') Object.keys(native).forEach((k) => add(native[k]));
+  return out;
+}
+
 function loadV2Password(name) {
-  const hex = lsGet(LS.v2pwd(name));
-  if (!hex || hex.length !== 32) return null;
+  let hex = lsGet(LS.v2pwd(name));
+  if (!V2_HEX_RE.test(hex || '')) hex = state.nativeV2Passwords && state.nativeV2Passwords['v2.' + name];
+  if (!V2_HEX_RE.test(hex || '')) return null;
   try {
     return hexToBytes(hex);
   } catch {
@@ -109,8 +176,24 @@ function loadV2Password(name) {
   }
 }
 
-function saveV2Password(name, pwd) {
-  if (pwd && pwd.length === 16) lsSet(LS.v2pwd(name), bytesToHex(pwd));
+function saveV2Password(name, pwd, serial) {
+  if (!pwd || pwd.length !== 16) return;
+  const hex = bytesToHex(pwd);
+  const entries = [['v2.' + name, name]];
+  const sn = normalizeSerial(serial || '');
+  if (isValidSerial(sn)) entries.push(['v2.sn.' + sn, 'sn.' + sn]);
+  for (const [account, lsName] of entries) {
+    lsSet(LS.v2pwd(lsName), hex);
+    if (state.nativeV2Passwords) state.nativeV2Passwords[account] = hex;
+    const b = v2NativeStore();
+    if (b) {
+      try {
+        b.storageSet(account, hex).catch(() => {});
+      } catch {
+        // Keychain nicht verfügbar – localStorage bleibt
+      }
+    }
+  }
 }
 
 /** Seriennummer normalisieren: Großbuchstaben, nur A-Z/0-9, max. 14 Zeichen. */
@@ -150,6 +233,7 @@ const state = {
   appKey: null,
   boundMode: false,
   pairPwd: null,
+  nativeV2Passwords: null,
   telemetry: null,
   snOriginal: null,
   snCurrent: null,
@@ -503,7 +587,7 @@ function renderConnInfo(info) {
 // Pairing-Overlay
 // ---------------------------------------------------------------------------
 
-function showPairOverlay({ serial = '', timeoutMs = 60000, mode = 'classic' } = {}) {
+function showPairOverlay({ serial = '', timeoutMs = 60000, mode = 'classic', retry = false } = {}) {
   clearInterval(state.pairTimer);
   state.pairTimer = null;
   const ov = $('#pairOverlay');
@@ -516,7 +600,10 @@ function showPairOverlay({ serial = '', timeoutMs = 60000, mode = 'classic' } = 
   }
   $('#pairText').innerHTML =
     mode === 'v2'
-      ? 'Drücke <strong>jetzt einmal kurz</strong> den Power-Knopf am Roller, um das neue Pairing-Passwort zu bestätigen.'
+      ? retry
+        ? 'Der Roller hat bereits ein gespeichertes Pairing-Passwort, das nicht zu den gespeicherten Passwörtern passt. ' +
+          'Drücke <strong>jetzt einmal kurz</strong> den Power-Knopf: Einige Firmwarestände übernehmen dann doch ein neues Passwort – wenn nicht, bleibt die Verbindung gesperrt.'
+        : 'Drücke <strong>jetzt einmal kurz</strong> den Power-Knopf am Roller, um das neue Pairing-Passwort zu bestätigen.'
       : 'Drücke <strong>jetzt einmal kurz</strong> den Power-Knopf am Roller, damit die Verbindung bestätigt wird.';
   $('#pairHint').textContent =
     'Warte auf Bestätigung des Rollers … Das Fenster schließt sich automatisch, sobald die Verbindung bestätigt ist.';
@@ -620,6 +707,10 @@ async function connectToDevice(device) {
     toast('Verbindung zum Roller getrennt.', 'warn');
   };
 
+  // Gespeicherte Encryption2-Pairing-Passwörter auch aus dem iOS-Keychain laden
+  // (überlebt Neuinstallation/Update, unabhängig von der Web-Bluetooth-Geräte-ID).
+  await hydrateNativeV2Passwords();
+
   // Verbindungsoptionen: manuelle Seriennummer (Schlüssel, falls GATT-Name 0x2A00 nicht lesbar ist)
   // und optionales Pairing-Passwort der Segway-App (wenn der Roller noch an die App gebunden ist).
   const connOpts = getConnOptsFromUI();
@@ -629,17 +720,24 @@ async function connectToDevice(device) {
   if (connOpts.manualSerial) log('info', `Manuelle Seriennummer aktiv: ${connOpts.manualSerial} (Schlüssel-Kandidat vor dem GATT-Namen).`);
   if (connOpts.pairingPassword) log('info', 'Pairing-Passwort (Eingabe) wird bei gespeichertem Pairing verwendet.');
 
-  // Encryption2-Passwort pro Gerät (Web-Bluetooth-ID ist pro Origin stabil und eindeutiger als der Name)
+  // Encryption2-Passwort pro Gerät speichern, aber beim Verbinden ALLE bekannten Passwörter
+  // probieren: Die Web-Bluetooth-/CoreBluetooth-Geräte-ID kann sich nach einem App-Update
+  // oder einer Neuinstallation ändern, während der Roller sein altes Passwort behält.
   const v2StoreKey = device.id || device.name || 'default';
+  const knownV2Passwords = loadAllV2Passwords();
+  if (knownV2Passwords.length > 0) {
+    log('info', `${knownV2Passwords.length} gespeicherte(s) Encryption2-Pairing-Passwort/-Passwörter werden probiert.`);
+  }
   const session = new NinebotSession(link, {
     log,
     appKey: state.appKey,
     boundToApp: Boolean(state.boundMode && state.appKey),
     savedAppKey: loadStoredAppKey(),
     savedV2Password: loadV2Password(v2StoreKey),
+    extraV2Passwords: knownV2Passwords,
     pairingPassword: connOpts.pairingPassword || null,
     manualSerial: connOpts.manualSerial || '',
-    onV2Password: (pwd) => saveV2Password(v2StoreKey, pwd),
+    onV2Password: (pwd, serial) => saveV2Password(v2StoreKey, pwd, serial),
     onClassicAppKey: (key) => saveStoredAppKey(key),
     onPairPrompt: (info) => {
       state.pairPrompts++;
@@ -1397,10 +1495,13 @@ function updateConnOptsStatus() {
   } else {
     parts.push('Keine manuelle Seriennummer – es wird der GATT-Name (0x2A00) gelesen.');
   }
+  const autoCount = loadAllV2Passwords().length;
   parts.push(
     pwd
       ? 'Pairing-Passwort gespeichert (wird verwendet, wenn der Roller ein gespeichertes Pairing meldet).'
-      : 'Kein Pairing-Passwort gespeichert.'
+      : autoCount > 0
+        ? `Kein manuelles Pairing-Passwort – ${autoCount} automatisch gespeicherte(s) Encryption2-Passwort/-Passwörter werden probiert.`
+        : 'Kein Pairing-Passwort gespeichert.'
   );
   el.textContent = parts.join(' ');
 }
@@ -2620,6 +2721,8 @@ function init() {
     if (pwdInput) pwdInput.value = bytesToHex(storedPwd);
   }
   updateConnOptsStatus();
+  // iOS-Keychain asynchron nachladen (Pairing-Passwörter überleben Neuinstallation/Update)
+  hydrateNativeV2Passwords().then(() => updateConnOptsStatus());
 
   bindEvents();
   setModel(state.model, { silent: true });

@@ -445,6 +445,11 @@ export class NinebotSession {
     this.boundToApp = Boolean(opts.boundToApp && opts.appKey);
     this.savedAppKey = opts.savedAppKey || null;
     this.savedV2Password = opts.savedV2Password || null;
+    // Weitere gespeicherte Encryption2-Pairing-Passwörter (z. B. unter einer früheren
+    // Geräte-ID oder seriennummernbasiert). Werden als zusätzliche AUTH-Kandidaten probiert.
+    this.extraV2Passwords = Array.isArray(opts.extraV2Passwords)
+      ? opts.extraV2Passwords.filter((p) => p && p.length === 16)
+      : [];
     // Externes Encryption2-Pairing-Passwort (z. B. aus der Segway-App / <SERIAL>_decrypt)
     this.pairingPassword = opts.pairingPassword || null;
     // Manuell eingetragene Seriennummer (wenn der GATT-Name 0x2A00 nicht lesbar ist)
@@ -785,16 +790,17 @@ export class NinebotSession {
     };
     add(this.pairingPassword, 'Pairing-Passwort (Eingabe)');
     add(this.savedV2Password, 'gespeichertes Pairing-Passwort');
+    for (const extra of this.extraV2Passwords) add(extra, 'gespeichertes Pairing-Passwort (frühere Geräte-ID)');
     add(this.externalAppKey, 'App-Key');
     return out;
   }
 
-  _v2PasswordOk(pwd) {
+  _v2PasswordOk(pwd, serial) {
     if (!pwd || pwd.length !== 16) return;
     const hex = bytesToHex(pwd);
     if (!this.savedV2Password || bytesToHex(this.savedV2Password) !== hex) {
       this.savedV2Password = new Uint8Array(pwd);
-      if (this.onV2Password) this.onV2Password(pwd);
+      if (this.onV2Password) this.onV2Password(pwd, serial || this.serial || '');
     }
   }
 
@@ -1243,11 +1249,11 @@ export class NinebotSession {
     crypto.startSn();
     this._rxBuf = new Uint8Array(0);
     this._rxQueue = [];
+    const reasons = [];
 
     if (hasStoredPwd) {
       // --- Phase 3 direkt: AUTH mit bekanntem Passwort (App-Passwort oder früher von uns gesetzt) ---
       const candidates = this._v2PasswordCandidates();
-      const reasons = [];
       for (let i = 0; i < candidates.length; i++) {
         const c = candidates[i];
         this.log('info', `Versuche AUTH mit ${c.label} …`);
@@ -1255,7 +1261,7 @@ export class NinebotSession {
         // demselben Passwort nachschieben (manche Modelle, z. B. E110SE, antworten erst dann).
         const r = await this._v2Auth(usedTarget, sync2, c.pwd, snBytes, usedMode, { allowReassert: i === 0 });
         if (r.ok) {
-          this._v2PasswordOk(c.pwd);
+          this._v2PasswordOk(c.pwd, serial);
           this.log('info', `Encryption2 AUTH erfolgreich (${c.label}).`);
           return;
         }
@@ -1290,7 +1296,7 @@ export class NinebotSession {
     const pwdFrame = buildPlainFrame(CMD.SET_PWD, 0x00, password, usedTarget, this.source, sync2);
     const pred = (p) => p.src === usedTarget && p.dst === this.source && p.cmd === CMD.SET_PWD;
 
-    const waitMs = alreadyPaired ? Math.min(this.pairTimeoutMs, 6000) : this.pairTimeoutMs;
+    const waitMs = this.pairTimeoutMs;
     const deadline = Date.now() + waitMs;
     let accepted = false;
     let promptShown = false;
@@ -1331,12 +1337,19 @@ export class NinebotSession {
         break;
       }
       // Keine Antwort oder Antwort mit Index 0 („wartet auf Bestätigung“) → Power-Knopf verlangen.
-      // Bei bereits gespeichertem Passwort bringt Knopfdruck-Drücken nichts (Referenz).
-      if (!alreadyPaired && !promptShown) {
+      // Auch bei bereits gespeichertem Passwort einmal fragen: Manche Modelle/Firmwarestände
+      // übernehmen ein neues Passwort nach Knopfdruck, andere lehnen es stillschweigend ab.
+      // Der Text im Overlay weist ehrlich darauf hin.
+      if (!promptShown) {
         promptShown = true;
         this.log('info', 'Roller wartet auf Pairing-Bestätigung – bitte jetzt einmal den Power-Knopf drücken.');
         if (this.onPairPrompt) {
-          this.onPairPrompt({ serial, timeoutMs: Math.max(1000, deadline - Date.now()), mode: 'v2' });
+          this.onPairPrompt({
+            serial,
+            timeoutMs: Math.max(1000, deadline - Date.now()),
+            mode: 'v2',
+            retry: alreadyPaired,
+          });
         }
       } else if (r && r.index !== 0) {
         this.log('warn', `SET_PWD-Antwort mit unerwartetem Index ${r.index}`);
@@ -1347,8 +1360,10 @@ export class NinebotSession {
     if (!accepted) {
       const err = new NinebotAuthError(
         alreadyPaired || boundReply
-          ? 'Der Roller nimmt kein neues Pairing an: Er ist noch mit einem anderen Gerät (meist der Segway-App) gekoppelt. ' +
-              'Entweder den Roller in der Segway-App entkoppeln (Gerät entfernen) oder das vorhandene Pairing-Passwort (<SERIAL>_decrypt) im Bereich „Seriennummer & Pairing-Passwort“ eintragen und erneut verbinden.'
+          ? `Der Roller nimmt kein neues Pairing an: Er hat bereits ein gespeichertes Pairing-Passwort, und keins der gespeicherten Passwörter passt (${reasons.join(' | ') || 'keins vorhanden'}). ` +
+              'Entkoppeln in der Segway-App oder ein Werksreset löscht das Passwort meist NICHT. ' +
+              `Hinterlege das vorhandene Pairing-Passwort (${serial || '<SERIAL>'}_decrypt) im Bereich „Seriennummer & Pairing-Passwort“ und verbinde erneut. ` +
+              'Hinweis: Wenn der Roller schon einmal mit VenoraTuning verbunden war, wurden alle auf diesem iPhone gespeicherten Passwörter automatisch probiert – nach einer Neuinstallation ohne Keychain-Übernahme sind diese lokalen Daten aber weg.'
           : 'Pairing nicht bestätigt: Der Power-Knopf wurde nicht gedrückt oder die Zeit ist abgelaufen. ' +
               'Falls der Roller mit der Segway-App gekoppelt ist: dort entkoppeln oder das Pairing-Passwort (<SERIAL>_decrypt) eintragen.'
       );
@@ -1356,7 +1371,7 @@ export class NinebotSession {
       throw err;
     }
     this.log('info', 'SET_PWD akzeptiert – Pairing-Passwort wird gespeichert.');
-    this._v2PasswordOk(password);
+    this._v2PasswordOk(password, serial);
 
     // --- Phase 3: AUTH mit dem neuen Sitzungspasswort ---
     const ar = await this._v2Auth(usedTarget, sync2, password, snBytes, usedMode);

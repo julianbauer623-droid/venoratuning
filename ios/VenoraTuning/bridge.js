@@ -468,10 +468,42 @@
     });
   }
 
+  // ---- Persistenter Schlüssel-Wert-Speicher (iOS-Keychain) --------------------
+  // Wird u. a. für das Encryption2-Pairing-Passwort genutzt. Die Keychain-Daten
+  // überleben (im Gegensatz zu WKWebView-localStorage) auch eine Neuinstallation
+  // bzw. ein SideStore-Update.
+
+  function storageGet(key) {
+    return call('storageGet', { key: String(key || '') }).then(function (res) {
+      if (!res || res.value == null) return null;
+      return String(res.value);
+    });
+  }
+
+  function storageSet(key, value) {
+    var remove = value == null;
+    return call('storageSet', {
+      key: String(key || ''),
+      value: remove ? '' : String(value),
+      remove: remove,
+    }).then(function () {
+      return true;
+    });
+  }
+
+  function storageList(prefix) {
+    return call('storageList', { prefix: String(prefix || '') }).then(function (res) {
+      return (res && res.items) || {};
+    });
+  }
+
   window.__VENORA_BLUETOOTH__ = {
     requestDevice: requestDevice,
     getAvailability: function () {
       return Promise.resolve(true);
     },
+    storageGet: storageGet,
+    storageSet: storageSet,
+    storageList: storageList,
   };
 })();

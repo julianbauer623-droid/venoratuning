@@ -760,6 +760,41 @@ await test('Encryption2: falsches gespeichertes Passwort → kein Fake-Erfolg; P
   await s.disconnect().catch(() => {});
 });
 
+await test('Encryption2: Passwort unter früherer Geräte-ID/Seriennummer wird automatisch gefunden', async () => {
+  const rightHex = 'AABBCCDDEEFF00112233445566778899';
+  const env = makeMock({
+    proto: 'v2',
+    gen2: false,
+    name: 'E3P 4821',
+    gattName: 'E3P 4821',
+    serial: '1TEB2612A00123',
+    pairedPassword: rightHex,
+  });
+  const device = await env.bt.requestDevice({});
+  const link = new N.WebBluetoothLink(device);
+  let saved = null;
+  const s = new N.NinebotSession(link, {
+    extraV2Passwords: [new Uint8Array(16).fill(0x11), C.hexToBytes(rightHex), new Uint8Array(16).fill(0x22)],
+    authTimeoutMs: 250,
+    reassertTimeoutMs: 150,
+  });
+  s.onV2Password = (pwd, serial) => {
+    saved = { pwd, serial };
+  };
+  const info = await s.connect();
+  try {
+    assert.equal(info.proto, 'v2');
+    assert.equal(info.serial, '1TEB2612A00123');
+    assert.ok(saved, 'gefundenes Passwort muss zum Speichern gemeldet werden');
+    assert.equal(C.bytesToHex(saved.pwd), rightHex.toLowerCase());
+    assert.equal(saved.serial, '1TEB2612A00123');
+    const sn = await T.readSn(s);
+    assert.equal(sn, '1TEB2612A00123');
+  } finally {
+    await s.disconnect();
+  }
+});
+
 await test('E3-Fall: Werbename „KickScooter“, GATT-Name (0x2A00) nicht lesbar, Encryption2 Gen3 nur über NUS, Board 0x21, Write mit Antwort', async () => {
   // Genau das Fehlerbild aus dem Bluefy-Log: nur NUS-Endpunkt, Werbename „KickScooter“, GATT-Name leer.
   // Zusätzlich erschwert: Der Roller antwortet nur auf Board 0x21 und nur auf Writes MIT Antwort.
@@ -908,9 +943,13 @@ await test('E3-Fall: gespeichertes Passwort vorhanden, aber unbekannt → ehrlic
   });
   await assert.rejects(
     () => s.connect(),
-    (e) => /nimmt kein neues Pairing an/.test(e.message) && /(<SERIAL>_decrypt)/.test(e.message)
+    (e) =>
+      /nimmt kein neues Pairing an/.test(e.message) &&
+      /1TEB2612A00123_decrypt/.test(e.message) &&
+      /keins der gespeicherten Passwörter passt/.test(e.message)
   );
-  assert.equal(prompts.length, 0, 'bei gespeichertem Passwort darf kein Power-Knopf-Dialog erscheinen');
+  assert.equal(prompts.length, 1, 'bei gespeichertem Passwort wird einmal ein Power-Knopf-Versuch angeboten');
+  assert.equal(prompts[0].retry, true, 'Overlay muss auf das gespeicherte Pairing hinweisen');
   assert.equal(env.mock.snapshot().v2Phase, 'auth', 'Gerät bleibt im gespeicherten Pairing – kein Fake-Pairing');
   assert.ok(logs.some((l) => /gespeichertes Pairing-Passwort/.test(l)), 'Hinweis auf gespeichertes Passwort muss im Log stehen');
   await s.disconnect().catch(() => {});

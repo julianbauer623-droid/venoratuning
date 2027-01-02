@@ -424,6 +424,38 @@ await test('Native Fehler werden als Error mit name + message weitergegeben', as
   assert.equal(env.callsOf('notify').length, 1, 'nur der fehlgeschlagene start-Aufruf');
 });
 
+await test('Keychain-Speicher: storageSet/storageGet/storageList für Pairing-Passwörter', async () => {
+  const store = new Map();
+  const env = setup({
+    handler: async (msg) => {
+      const p = msg.params || {};
+      if (msg.method === 'storageSet') {
+        if (p.remove) store.delete(p.key);
+        else store.set(p.key, p.value);
+        return { ok: true, result: { saved: true } };
+      }
+      if (msg.method === 'storageGet') {
+        return { ok: true, result: { value: store.has(p.key) ? store.get(p.key) : null } };
+      }
+      if (msg.method === 'storageList') {
+        const items = {};
+        for (const [k, v] of store) if (k.startsWith(p.prefix || '')) items[k] = v;
+        return { ok: true, result: { items } };
+      }
+      return undefined;
+    },
+  });
+  assert.equal(await env.bt.storageGet('v2.ABC'), null);
+  await env.bt.storageSet('v2.ABC', 'AABBCCDDEEFF00112233445566778899');
+  await env.bt.storageSet('v2.sn.1TEB2612A00123', '00112233445566778899AABBCCDDEEFF');
+  await env.bt.storageSet('anderer', 'x');
+  assert.equal(await env.bt.storageGet('v2.ABC'), 'AABBCCDDEEFF00112233445566778899');
+  const items = await env.bt.storageList('v2.');
+  assert.deepEqual(Object.keys(items).sort(), ['v2.ABC', 'v2.sn.1TEB2612A00123']);
+  await env.bt.storageSet('v2.ABC', null);
+  assert.equal(await env.bt.storageGet('v2.ABC'), null);
+});
+
 await test('Leere/fehlende Antwort → Fehler statt Absturz', async () => {
   const env = setup({ handler: async () => null });
   const p = env.bt.requestDevice({});
